@@ -170,6 +170,13 @@ jobs:
             --memory=512Mi
             --port=8080
 
+      - name: Route traffic to the ready revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          gcloud run services update-traffic "${SERVICE}" \
+            --project "${PROJECT_ID}" --region "${REGION}" --to-latest --quiet
+
       - name: Smoke test
         env:
           SERVICE_URL: ${{ steps.deploy.outputs.url }}
@@ -178,3 +185,5 @@ jobs:
           set -euo pipefail
           curl --fail --show-error --silent --retry 10 --retry-delay 3 --retry-all-errors "${SERVICE_URL}/health"
           curl --fail --show-error --silent --retry 10 --retry-delay 3 --retry-all-errors "${SERVICE_URL}/ready"
+          curl --fail --show-error --silent --retry 5 --retry-delay 3 --retry-all-errors "${SERVICE_URL}/openapi.json" |
+            python -c 'import json,sys; api=json.load(sys.stdin); assert "/api/v1/encomiendas/{encomienda_id}/documentos/{tipo}/pdf" in api["paths"]; assert "codecarbon" in api["components"]["schemas"]["Metrics"]["properties"]'
