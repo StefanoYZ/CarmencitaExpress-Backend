@@ -19,6 +19,7 @@ from app.modules.optimization_poc.algorithms.backtracking_3d import backtracking
 from app.modules.optimization_poc.algorithms.best_fit_decreasing_3d import best_fit_decreasing_3d_algorithm
 from app.modules.optimization_poc.algorithms.worst_fit import worst_fit_algorithm
 from app.modules.optimization_poc.models import Package3D, Truck3D
+from app.modules.optimization_poc.carbon import measure_simulation
 from app.modules.optimization_poc.repository import (
     get_truck,
     list_packages,
@@ -128,6 +129,7 @@ def run_minimax_maximin(
     )
 
 
+@measure_simulation
 def _run_simulation(
     request: RunRequest,
     *,
@@ -243,6 +245,7 @@ def _source_packages(limit: int | None, db: Session | None, agency_id: int | Non
     return list_packages(limit=limit or 70, shuffled=False)
 
 
+@measure_simulation
 def _run_logistic_simulation(
     request: RunRequest,
     *,

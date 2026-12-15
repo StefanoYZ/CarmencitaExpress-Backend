@@ -72,6 +72,7 @@ Required GitHub repository variables are printed by `bootstrap-gcp.ps1`:
 |---|---|
 | `GCP_PROJECT_ID` | Google Cloud project ID |
 | `GCP_REGION` | Cloud Run, Artifact Registry, and Cloud SQL region |
+| `CARBON_COUNTRY` | ISO alpha-3 code for the server's electricity grid. Overrides automatic US, Brazilian, Chilean, Canadian or Mexican region detection. Other regions require this variable for CodeCarbon. |
 | `GCP_ARTIFACT_REGISTRY_REPOSITORY` | Docker repository name |
 | `GCP_CLOUD_RUN_SERVICE` | Public API service name |
 | `GCP_CLOUD_RUN_BOOTSTRAP_JOB` | Database Job name |

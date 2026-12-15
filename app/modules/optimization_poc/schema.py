@@ -65,7 +65,14 @@ class Placement(BaseModel):
     support_ratio: float = 1.0
 
 
+class CarbonEstimate(BaseModel):
+    country: str
+    energy_kwh: float = Field(gt=0, allow_inf_nan=False)
+    emissions_kg_co2e: float = Field(ge=0, allow_inf_nan=False)
+
+
 class Metrics(BaseModel):
+    codecarbon: CarbonEstimate | None = None
     execution_ms: int
     truck_volume_cm3: float
     used_volume_cm3: float

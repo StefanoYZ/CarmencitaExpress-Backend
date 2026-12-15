@@ -4,6 +4,17 @@ from app.core.business_time import business_now
 from app.core.database import Base
 
 
+class DocumentAccess(Base):
+    __tablename__ = "accesos_documentos_envio"
+
+    digest = Column(String(64), primary_key=True)
+    expires_at = Column(Integer, nullable=False, index=True)
+    payment_ref = Column(String(100), unique=True, nullable=True)
+    amount_cents = Column(Integer, nullable=True)
+    target_id = Column(Integer, nullable=True)
+    shipment_id = Column(Integer, ForeignKey("encomiendas.id", ondelete="CASCADE"), nullable=True)
+
+
 class Shipment(Base):
     __tablename__ = "encomiendas"
 

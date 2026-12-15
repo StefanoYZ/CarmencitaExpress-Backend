@@ -111,6 +111,22 @@ jobs:
           --wait
           --quiet
 
+      - name: Resolve electricity grid for CodeCarbon
+        env:
+          COUNTRY: ${{ vars.CARBON_COUNTRY }}
+        run: |
+          if [[ -z "$COUNTRY" ]]; then
+            case "$REGION" in
+              us-*) COUNTRY=USA ;;
+              southamerica-east1) COUNTRY=BRA ;;
+              southamerica-west1) COUNTRY=CHL ;;
+              northamerica-northeast*) COUNTRY=CAN ;;
+              northamerica-south1) COUNTRY=MEX ;;
+              *) echo "::warning::Set CARBON_COUNTRY to enable CodeCarbon in $REGION" ;;
+            esac
+          fi
+          echo "CARBON_COUNTRY=$COUNTRY" >> "$GITHUB_ENV"
+
       - id: deploy
         name: Deploy Cloud Run service
         uses: google-github-actions/deploy-cloudrun@v3
@@ -121,6 +137,7 @@ jobs:
           image: ${{ env.IMAGE }}
           env_vars: |-
             APP_NAME=Carmencita Smart System
+            CARBON_COUNTRY=${{ env.CARBON_COUNTRY }}
             API_PREFIX=/api/v1
             CORS_ORIGINS=${{ vars.CORS_ORIGINS }}
             DB_USER=${{ vars.GCP_DB_USER }}

@@ -8,6 +8,7 @@ from app.modules.measurement_logs.service import (
     finish_service_phase,
     resolve_user_from_authorization,
 )
+from app.modules.shipments.document_access import attach_payment_access
 from app.modules.shipments.service import get_shipment
 from app.modules.shipments.tracing import append_shipment_trace_event
 from app.modules.charge_logs.service import (
@@ -88,4 +89,5 @@ def process_yape_payment(
             pago_id=payment_id,
             usuario=user,
         )
+    attach_payment_access(db, result, data, yape=True)
     return result

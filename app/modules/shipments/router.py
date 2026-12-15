@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, status
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -49,6 +49,14 @@ from app.modules.shipments.service import (
     update_shipment,
 )
 from app.modules.claims.model import ShipmentTraceEvent
+from app.modules.shipments.document_access import check_access, issue_access
+from app.modules.shipments.constants import CANCELED_STATUS, PRE_REGISTERED_STATUS
+from app.modules.quotes.service import calculate_quote_for_shipment
+from app.modules.measurement_logs.service import finish_open_boleta_log_by_shipment
+from app.modules.sunat.exceptions import LycetClientError, SunatEmissionBlockedError
+from app.modules.sunat.pdf_service import generate_electronic_receipt_pdf
+from app.modules.sunat.repository import get_receipt_by_shipment
+from app.modules.sunat.service import issue_receipt_from_shipment
 
 
 router = APIRouter(prefix="/encomiendas", tags=["shipments"])
@@ -101,6 +109,7 @@ def create_pre_registration_endpoint(
 ) -> ShipmentPreRegistrationResponse:
     shipment = create_pre_registration(db, payload)
     return ShipmentPreRegistrationResponse(
+        registration_token=issue_access(db, target_id=shipment.id),
         id=shipment.id,
         shipment_code=shipment.shipment_code,
         status=shipment.status,
@@ -113,9 +122,75 @@ def create_pre_registration_endpoint(
 def create_public_shipment_endpoint(
     payload: ShipmentPreRegistrationCreate,
     db: Session = Depends(get_db),
+    x_document_token: str | None = Header(default=None),
 ) -> ShipmentResponse:
     """Registro público informado; no acepta un id de agencia enviado por el cliente."""
-    return create_shipment(db, payload, privacy_channel="PUBLIC_WEB")
+    access = check_access(db, x_document_token) if x_document_token else None
+    return create_shipment(db, payload, privacy_channel="PUBLIC_WEB", document_access=access)
+
+
+def _check_amount(shipment, access):
+    # La interfaz redondea el subtotal antes de calcular el IGV.
+    if abs(round(calculate_quote_for_shipment(shipment).total * 100) - access.amount_cents) > 1:
+        raise HTTPException(409, "El pago no coincide con la tarifa del envío. Contacta con la agencia.")
+
+
+@router.post("/{encomienda_id}/confirmar-publico", response_model=ShipmentResponse)
+def confirm_public_registration(
+    encomienda_id: int,
+    payload: ConfirmPreRegistrationRequest | None = Body(default=None),
+    x_registration_token: str | None = Header(default=None),
+    x_document_token: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    owner = check_access(db, x_registration_token, target_id=encomienda_id, paid=False)
+    access = check_access(db, x_document_token, target_id=encomienda_id)
+    shipment = get_shipment(db, encomienda_id)
+    if not shipment or shipment.status != PRE_REGISTERED_STATUS:
+        raise HTTPException(409, "El pre-registro ya no está disponible.")
+    _check_amount(shipment, access)
+    access.shipment_id = shipment.id
+    db.delete(owner)
+    try:
+        return confirm_pre_registration(db, shipment.id, payload.base_orientation if payload else None)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/{encomienda_id}/documentos/{tipo}/pdf")
+def public_document(
+    encomienda_id: int, tipo: str,
+    x_document_token: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> Response:
+    access = check_access(db, x_document_token, shipment_id=encomienda_id)
+    shipment = get_shipment(db, encomienda_id)
+    if not shipment or shipment.status in (CANCELED_STATUS, PRE_REGISTERED_STATUS):
+        raise HTTPException(409, "Este envío no admite la impresión de documentos.")
+    _check_amount(shipment, access)
+    try:
+        if tipo == "etiqueta":
+            label = generate_label_pdf(db, shipment.id)
+            if not label:
+                raise HTTPException(404, "No se encontró la etiqueta.")
+            filename, pdf = label
+        elif tipo == "boleta":
+            issue_receipt_from_shipment(db, shipment.id, confirm_payment=True)
+            receipt = get_receipt_by_shipment(db, shipment.id)
+            if not receipt:
+                raise HTTPException(502, "No se pudo recuperar la boleta.")
+            pdf = generate_electronic_receipt_pdf(receipt, shipment)
+            filename = f"boleta_{receipt.series}_{receipt.number}.pdf"
+            finish_open_boleta_log_by_shipment(db, encomienda_id=shipment.id)
+        else:
+            raise HTTPException(404, "Documento desconocido.")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except (LycetClientError, SunatEmissionBlockedError) as exc:
+        raise HTTPException(502, "No se pudo emitir la boleta. Intenta de nuevo más tarde.") from exc
+    return Response(pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="{filename}"', "Cache-Control": "no-store",
+    })
 
 
 @router.get("", response_model=list[ShipmentResponse])

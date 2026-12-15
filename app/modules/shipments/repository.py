@@ -69,6 +69,7 @@ def create_shipment(
     agency_id: int | None = None,
     privacy_channel: str = "INTERNAL",
     actor_user_id: int | None = None,
+    document_access=None,
 ) -> Shipment:
     shipment = Shipment(
         shipment_code=generate_shipment_code(db),
@@ -92,6 +93,7 @@ def create_shipment(
     return _commit_new_shipment_with_code_retry(
         db, shipment, actor_user_id=actor_user_id,
         source="WEB" if privacy_channel == "PUBLIC_WEB" else "INTERNO",
+        document_access=document_access,
     )
 
 
@@ -124,6 +126,7 @@ def _commit_new_shipment_with_code_retry(
     *,
     actor_user_id: int | None = None,
     source: str = "SISTEMA",
+    document_access=None,
 ) -> Shipment:
     if not shipment.shipment_code.startswith(expected_shipment_code_prefix()):
         shipment.shipment_code = generate_shipment_code(db)
@@ -154,6 +157,8 @@ def _commit_new_shipment_with_code_retry(
                 actor_user_id=actor_user_id,
                 source=source,
             )
+    if document_access is not None:
+        document_access.shipment_id = shipment.id
     db.commit()
     db.refresh(shipment)
     return shipment

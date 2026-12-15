@@ -17,6 +17,7 @@ from app.modules.clients import service as clients_service
 from app.modules.quotes.service import DEFAULT_BASE_RATE, FRAGILITY_SURCHARGES, ROUTE_BASE_RATES
 from app.modules.reniec.client import consultar_api_reniec
 from app.modules.shipments.schema import ShipmentPreRegistrationCreate
+from app.modules.shipments.document_access import issue_access
 from app.modules.shipments import service as shipments_service
 from app.integrations import llm as asistente_llm_service
 
@@ -398,6 +399,7 @@ def _manejar_respuesta_confirmacion(
             codigo = resultado.shipment_code
             datos["codigo_encomienda"] = codigo
             datos["encomienda_id"] = resultado.id
+            datos["registration_token"] = issue_access(db, target_id=resultado.id)
             # Pasa a elegir método de pago (en línea ahora o en agencia).
             datos["_pago_pendiente"] = True
             respuesta = (

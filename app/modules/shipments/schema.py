@@ -341,6 +341,7 @@ class ShipmentUpdate(ShipmentPayloadBase):
 
 class ShipmentPreRegistrationResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
+    registration_token: str | None = None
 
     id: int
     shipment_code: str = Field(alias="codigo_encomienda")

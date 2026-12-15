@@ -38,13 +38,14 @@ def create_shipment(
     agency_id: int | None = None,
     privacy_channel: str = "INTERNAL",
     actor_user_id: int | None = None,
+    document_access=None,
 ) -> Shipment:
     _upsert_clients_from_shipment_payload(db, payload, commit=False)
     origin_agency = get_agency_for_origin(db, payload.origin)
     assigned_agency_id = origin_agency.id if origin_agency is not None else agency_id
     return repository.create_shipment(
         db, payload, agency_id=assigned_agency_id, privacy_channel=privacy_channel,
-        actor_user_id=actor_user_id,
+        actor_user_id=actor_user_id, document_access=document_access,
     )
 
 

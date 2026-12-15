@@ -7,6 +7,7 @@ from sqlalchemy.engine import URL
 
 
 class Settings(BaseSettings):
+    carbon_country: str = Field(default="PER", alias="CARBON_COUNTRY")
     app_name: str = Field(default="Carmencita Smart System", alias="APP_NAME")
     api_prefix: str = Field(default="/api/v1", alias="API_PREFIX")
     cors_origins: str = Field(

@@ -5,6 +5,7 @@ from app.core.database import get_db
 from app.modules.payments.service import PaymentGatewayError, process_payment, simulate_payment
 from app.core.config import MERCADOPAGO_PUBLIC_KEY
 from app.modules.integration_settings.service import mercadopago_flow_enabled
+from app.modules.shipments.document_access import attach_payment_access
 from app.modules.measurement_logs.service import (
     ensure_boleta_log_after_payment,
     finish_service_phase,
@@ -118,4 +119,5 @@ def create_payment(
             usuario=user,
         )
 
+    attach_payment_access(db, result, data)
     return result
