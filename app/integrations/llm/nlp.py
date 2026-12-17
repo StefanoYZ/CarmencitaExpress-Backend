@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
+from app.modules.shipments.constants import MAX_DIMENSION_CM, MAX_WEIGHT_KG
 
 logger = logging.getLogger(__name__)
 
@@ -149,6 +150,25 @@ def _es_nombre_valido(texto: str) -> bool:
         return False
     return True
 
+_SEDE = "|".join(re.escape(nombre) for nombre in _DESTINO_DISPLAY)
+_RUTA = re.compile(rf"\b({_SEDE})\s*(?:a|hacia|hasta|para|→|->|-)\s*({_SEDE})\b")
+
+
+def extraer_ruta(mensaje: str) -> tuple[str | None, str | None]:
+    texto = _normalize(mensaje)
+    ruta = _RUTA.search(texto)
+    if ruta:
+        return _DESTINO_DISPLAY[ruta[1]], _DESTINO_DISPLAY[ruta[2]]
+    destino = re.search(rf"\b(?:a|hacia|hasta|para|destino:?)\s+({_SEDE})\b", texto)
+    if destino:
+        return None, _DESTINO_DISPLAY[destino[1]]
+    origen = re.search(rf"\b(?:desde|de)\s+({_SEDE})\b", texto)
+    if origen:
+        return _DESTINO_DISPLAY[origen[1]], None
+    sede = re.search(rf"\b({_SEDE})\b", texto)
+    return None, _DESTINO_DISPLAY[sede[1]] if sede else None
+
+
 def extraer_campo_wizard(campo: str, mensaje: str) -> Any:
     """Extrae UN campo específico del mensaje del usuario.
 
@@ -232,29 +252,30 @@ def extraer_campo_wizard(campo: str, mensaje: str) -> Any:
         return None
 
     if campo == "destino":
-        for clave, display in _DESTINO_DISPLAY.items():
-            if clave in msg_norm:
-                return display
-        return None
+        return extraer_ruta(mensaje)[1]
 
     if campo == "peso_kg":
+        if re.search(r"-\s*\d", mensaje):
+            return None
         nums = re.findall(r"\b(\d+(?:[.,]\d+)?)\s*(?:kg|kilo|kilogramo)?\b", mensaje, re.IGNORECASE)
         for n in nums:
             try:
                 v = float(n.replace(",", "."))
-                if 0 < v < 1000:
+                if 0 < v <= MAX_WEIGHT_KG:
                     return v
             except ValueError:
                 pass
         return None
 
     if campo == "dimensiones":
+        if re.search(r"-\s*\d", mensaje):
+            return None
         # \b no funciona entre dígitos y 'x' — buscar cualquier secuencia numérica
         nums = re.findall(r"(\d+(?:[.,]\d+)?)", mensaje)
         if len(nums) >= 3:
             try:
                 dims = [float(n.replace(",", ".")) for n in nums[:3]]
-                if all(0 < d < 500 for d in dims):
+                if all(0 < d <= MAX_DIMENSION_CM for d in dims):
                     return {"largo_cm": dims[0], "ancho_cm": dims[1], "alto_cm": dims[2]}
             except ValueError:
                 pass
@@ -393,6 +414,8 @@ _INTENTOS_VALIDOS = {
 
 def detectar_intencion(mensaje: str, contexto: dict | None = None) -> str:
     texto = _normalize(mensaje)
+    if re.search(r"\b(?:cotizar|cotizacion|cuanto cuesta|cuanto sale|cuanto cobran)\b", texto):
+        return "recojo_externo" if "recojo externo" in texto else "cotizacion"
 
     scores: dict[str, int] = {}
     for intencion, grupos in _INTENT_PATTERNS.items():

@@ -33,10 +33,92 @@ def test_cotizacion_inicia_pidiendo_destino(db_session):
     assert "destino" in resp.respuesta.lower()
 
 
-def test_pre_registro_inicia_pidiendo_dni_remitente(db_session):
+def test_pre_registro_pide_aceptacion_antes_del_dni(db_session):
     resp = _chat(db_session, "quiero pre-registrar un envío")
     assert resp.intencion_detectada == "pre_registro"
+    assert resp.accion_sugerida == "aceptar_aviso_privacidad"
+    assert "DNI" not in resp.respuesta
+    contexto = {"datos_acumulados": resp.datos_extraidos}
+    assert _chat(db_session, "No acepto", contexto).accion_sugerida == "preregistro_cancelado"
+    resp = _chat(db_session, "Acepto", contexto)
     assert "DNI del remitente" in resp.respuesta
+
+
+def test_saludo_y_reclamos_sin_iniciar_un_envio(db_session):
+    assert _chat(db_session, "¡Hola!").intencion_detectada == "saludo"
+    assert _chat(db_session, "¿Cómo presento un reclamo?").intencion_detectada == "reclamos"
+    assert "No encontré" in _chat(db_session, "Z000000000").respuesta
+
+
+def test_cotizacion_con_ruta_peso_y_medidas_y_rechazo(db_session):
+    resp = _chat(db_session, "Quiero cotizar mi paquete de Trujillo a Shorey de 5 kg, mide 30 x 20 x 10 cm")
+    datos = resp.datos_extraidos
+    assert datos["destino"] == "Shorey" and datos["peso_kg"] == 5
+    assert (datos["largo_cm"], datos["ancho_cm"], datos["alto_cm"]) == (30, 20, 10)
+    resp = _chat(db_session, "ropa", {"datos_acumulados": datos})
+    resp = _chat(db_session, "baja", {"datos_acumulados": resp.datos_extraidos})
+    assert "S/ 26.10" in resp.respuesta
+    rechazo = _chat(db_session, "No", {"datos_acumulados": resp.datos_extraidos})
+    assert rechazo.accion_sugerida == "cotizacion_cancelada"
+    assert not rechazo.datos_extraidos
+
+
+def test_cotizacion_no_acepta_medidas_invalidas(db_session):
+    ctx = {"datos_acumulados": {"_wizard": "cotizacion", "destino": "Shorey", "descripcion": "ropa"}}
+    assert "peso_kg" not in _chat(db_session, "-2 kg", ctx).datos_extraidos
+    for mensaje in ("5 kg, 500x20x10", "5 kg, -30x20x10"):
+        assert "largo_cm" not in _chat(db_session, mensaje, ctx).datos_extraidos
+
+
+def test_datos_de_recojo_y_chat_requieren_acceso_interno(api_client, secretaria_headers, admin_headers):
+    for path in ("asistente/recojo-externo", "asistente/recojo-externo/1", "logs/asistente", "logs/asistente/reporte"):
+        assert api_client.get(f"/api/v1/{path}").status_code == 401
+    assert api_client.get("/api/v1/asistente/recojo-externo", headers=secretaria_headers).status_code == 200
+    assert api_client.get("/api/v1/logs/asistente", headers=admin_headers).status_code == 200
+
+
+def test_cotizacion_hasta_preregistro_sin_inyectar_datos(db_session, monkeypatch):
+    from app.modules.asistente import wizard
+    from app.modules.shipments.model import Shipment
+
+    monkeypatch.setattr(wizard, "_consultar_persona", lambda db, dni: (None, None))
+    ctx = {"historial": []}
+    for mensaje in (
+        "Cotizar de Angasmarca a Trujillo", "ropa", "2", "30x20x10", "baja", "Sí", "Acepto",
+        "71000001", "Ana Prueba", "912345678", "71000002", "Juan Prueba", "923456781",
+    ):
+        resp = _chat(db_session, mensaje, ctx)
+        ctx["datos_acumulados"] = resp.datos_extraidos
+        ctx["historial"].extend([{"rol": "usuario", "texto": mensaje}, {"rol": "asistente", "texto": resp.respuesta}])
+    assert resp.accion_sugerida == "pendiente_confirmacion", resp.respuesta
+    assert db_session.query(Shipment).count() == 0
+    confirmado = _chat(db_session, "Sí", ctx)
+    assert confirmado.accion_sugerida == "elegir_metodo_pago", confirmado.respuesta
+    envio = db_session.query(Shipment).one()
+    assert (envio.origin, envio.destination) == ("Angasmarca", "Trujillo")
+    assert envio.privacy_accepted_at
+    pago = _chat(db_session, "en agencia", {"datos_acumulados": confirmado.datos_extraidos})
+    assert pago.accion_sugerida == "preregistro_creado"
+
+
+def test_recojo_conserva_agencia_y_espera_confirmacion(db_session):
+    ctx = {}
+    for mensaje in (
+        "Quiero solicitar un recojo externo de encomienda", "Shalom", "Sede de prueba 123",
+        "Shorey", "ropa", "5 kg", "30x20x10", "baja", "Sí", "Acepto",
+        "Lima", "Ana Prueba", "Omitir",
+    ):
+        resp = _chat(db_session, mensaje, ctx)
+        assert resp.intencion_detectada == "recojo_externo", (mensaje, resp.respuesta)
+        ctx["datos_acumulados"] = resp.datos_extraidos
+    assert not service.list_solicitudes_recojo(db_session)
+    assert _chat(db_session, "Cancelar", ctx).accion_sugerida == "recojo_cancelado"
+    assert not service.list_solicitudes_recojo(db_session)
+    resp = _chat(db_session, "Confirmar", ctx)
+    assert resp.accion_sugerida == "recojo_creado", resp.respuesta
+    solicitud, = service.list_solicitudes_recojo(db_session)
+    assert solicitud.codigo_solicitud in resp.respuesta
+    assert solicitud.agencia_o_direccion_llegada == "Sede de prueba 123"
 
 
 def test_recojo_externo_pide_agencia(db_session):

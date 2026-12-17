@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session
 from app.modules.asistente import coherence
 from app.modules.asistente import repository
 from app.modules.asistente import text_utils
-from app.modules.asistente import web_search
 from app.modules.asistente import wizard
 from app.modules.asistente.model import (
     AsistenteBaseConocimiento,
@@ -51,7 +50,15 @@ def process_chat(db: Session, request: ChatRequest) -> ChatResponse:
     historial = (request.contexto_actual or {}).get("historial") or []
     datos_contexto = (request.contexto_actual or {}).get("datos_acumulados") or {}
     active_wizard = datos_contexto.get("_wizard")
-    intencion = asistente_llm_service.detectar_intencion(request.mensaje, request.contexto_actual)
+    texto = _norm_simple(request.mensaje).strip(" .¡!¿?,")
+    if re.fullmatch(r"(?:hola+|buenas|buenos dias|buenas tardes|buenas noches)(?:,? carmibot)?", texto):
+        intencion = "saludo"
+    elif re.search(r"\b(?:reclamos?|reclamar|quejas?)\b", texto):
+        intencion = "reclamos"
+    elif re.fullmatch(r"[a-z]\d{6,12}", texto):
+        intencion = "tracking"
+    else:
+        intencion = asistente_llm_service.detectar_intencion(request.mensaje, request.contexto_actual)
     if intencion == "consulta_general" and not datos_contexto:
         intencion_llm = asistente_llm_service.detectar_intencion_llm(request.mensaje, request.contexto_actual)
         if intencion_llm:
@@ -62,14 +69,6 @@ def process_chat(db: Session, request: ChatRequest) -> ChatResponse:
     if datos_contexto.get("_pago_pendiente"):
         intencion = "pre_registro"
 
-    if active_wizard == "cotizacion_completada" and _message_accepts_quote(request.mensaje):
-        intencion = "pre_registro"
-        datos_contexto = {k: v for k, v in datos_contexto.items() if k != "_wizard"}
-        contexto_actual = dict(request.contexto_actual or {})
-        contexto_actual["datos_acumulados"] = datos_contexto
-        request.contexto_actual = contexto_actual
-        active_wizard = "pre_registro"
-
     # Si hay un wizard activo, se conserva solo cuando el mensaje no expresa
     # una intención clara distinta. Esto permite interrumpir con "horarios",
     # "sedes", "tracking", etc. y luego retomar el flujo anterior.
@@ -78,12 +77,14 @@ def process_chat(db: Session, request: ChatRequest) -> ChatResponse:
         request.mensaje,
         request.contexto_actual,
     ):
-        # "cotizacion_completada" no es un intent manejable: una vez cotizado, la
-        # continuación corresponde al pre-registro. Sin este mapeo, el flujo caía
-        # al LLM libre y respondía como tracking/consulta genérica.
-        if active_wizard == "cotizacion":
+        if active_wizard == "cotizacion_completada":
+            if intencion == "pre_registro" or _message_accepts_quote(request.mensaje):
+                intencion = "pre_registro"
+            else:
+                intencion = "cotizacion"
+        elif active_wizard == "cotizacion" and intencion != "pre_registro":
             intencion = "cotizacion"
-        elif active_wizard in (None, "cotizacion_completada", "pre_registro"):
+        elif active_wizard in (None, "pre_registro", "cotizacion"):
             intencion = "pre_registro"
         else:
             intencion = active_wizard
@@ -91,7 +92,7 @@ def process_chat(db: Session, request: ChatRequest) -> ChatResponse:
     # Fallback por keyword del último mensaje del bot (cubre el primer turno sin datos_acumulados).
     # Se incluye "documentacion" porque "DNI" activa ese intent accidentalmente.
     _INTENCIONES_DEBILES = {"consulta_general", "documentacion"}
-    if intencion in _INTENCIONES_DEBILES and historial:
+    if intencion in _INTENCIONES_DEBILES and historial and not active_wizard:
         ultimo_bot = next(
             (h.get("texto", "") for h in reversed(historial) if h.get("rol") == "asistente"),
             "",
@@ -138,7 +139,11 @@ def process_chat(db: Session, request: ChatRequest) -> ChatResponse:
         db,
         etapa=intencion,
         tipo_interaccion=_map_intencion_to_tipo(intencion),
-        descripcion_interaccion=f"Mensaje: {request.mensaje[:500]}",
+        descripcion_interaccion=(
+            f"Paso: {accion_sugerida or intencion}"
+            if intencion in {"pre_registro", "recojo_externo", "tracking"}
+            else f"Mensaje: {request.mensaje[:500]}"
+        ),
         session_id=session_id,
         cliente_id=request.cliente_id,
         usuario_correo=request.usuario_correo,
@@ -186,6 +191,19 @@ def _handle_intent_tracking(ctx: "_IntentContext"):
 
 
 def _handle_intent_info(ctx: "_IntentContext"):
+    if ctx.intencion == "saludo":
+        return (
+            "¡Hola! Soy CarmiBot. Puedo cotizar un envío, rastrear una encomienda o ayudarte a registrarla. "
+            "¿Qué necesitas?",
+            None, False, None, None,
+        )
+    if ctx.intencion == "reclamos":
+        return (
+            "En **Reclamos**, elige **Presentar reclamo** y selecciona la agencia de origen. "
+            "Ten a mano el código de la encomienda y el DNI del remitente o destinatario. "
+            "Describe lo ocurrido, envía el formulario y guarda el número de caso.",
+            None, False, None, None,
+        )
     topicos = _detectar_topicos_info(ctx.request.mensaje)
     if len(topicos) >= 2:
         respuesta = _respuesta_info_combinada(topicos)
@@ -203,7 +221,11 @@ def _handle_intent_orientacion_base(ctx: "_IntentContext"):
 
 
 def _handle_intent_recojo_externo(ctx: "_IntentContext"):
-    return web_search.handle_recojo_externo(ctx.db, ctx.request.mensaje, ctx.session_id), None, False, None, None
+    respuesta, datos, accion, solicitud = wizard.handle_recojo(ctx.db, ctx.request, ctx.session_id)
+    if solicitud:
+        creada = create_solicitud_recojo(ctx.db, solicitud)
+        respuesta = f"Solicitud **{creada.codigo_solicitud}** registrada. Está pendiente de revisión por la agencia."
+    return respuesta, datos, bool(datos), accion, None
 
 
 def _handle_intent_default(ctx: "_IntentContext"):
@@ -217,6 +239,8 @@ def _handle_intent_default(ctx: "_IntentContext"):
 
 
 _INTENT_HANDLERS = {
+    "saludo": _handle_intent_info,
+    "reclamos": _handle_intent_info,
     "pre_registro": _handle_intent_preregistro,
     "cotizacion": _handle_intent_cotizacion,
     "tracking": _handle_intent_tracking,
@@ -234,7 +258,11 @@ def _extract_tracking_code(mensaje: str) -> str | None:
 
 
 def _message_accepts_quote(mensaje: str) -> bool:
-    msg = _norm_simple(mensaje)
+    msg = _norm_simple(mensaje).strip(" .¡!¿?")
+    if re.search(r"\bno\b", msg):
+        return False
+    if msg == "si" or msg.startswith(("si,", "si ")):
+        return True
     return any(
         marker in msg
         for marker in (
@@ -266,11 +294,6 @@ def _message_accepts_quote(mensaje: str) -> bool:
             "hagamos el envio",
             "enviarlo",
             "registrarlo",
-            "que necesito",
-            "que se necesita",
-            "que mas necesitas",
-            "como lo envio",
-            "como lo registro",
         )
     )
 
@@ -283,6 +306,11 @@ def _should_continue_active_wizard(intencion: str, mensaje: str, contexto: dict 
     una continuación ("continuar", "sigamos"), se mantiene el flujo.
     """
     datos = (contexto or {}).get("datos_acumulados") or {}
+    if intencion in {"saludo", "reclamos", "horarios", "tracking", "metodos_pago", "orientacion_base"}:
+        return False
+    if datos.get("_wizard") == "recojo_externo":
+        # Una respuesta como "Sede central" es la dirección solicitada, no una consulta de sedes.
+        return intencion not in {"pre_registro", "cotizacion", "contenido_permitido"} and "?" not in mensaje
     if datos.get("_wizard") == "cotizacion":
         campo_pendiente = _siguiente_campo_cotizacion(datos)
     else:
@@ -292,13 +320,9 @@ def _should_continue_active_wizard(intencion: str, mensaje: str, contexto: dict 
 
     explicit_interruptions = {
         "cotizacion",
-        "tracking",
         "contenido_permitido",
-        "horarios",
         "sedes",
-        "metodos_pago",
         "recojo_externo",
-        "orientacion_base",
     }
     if intencion in explicit_interruptions:
         return False
@@ -636,6 +660,7 @@ def create_solicitud_recojo(db: Session, payload: SolicitudRecojoCreate) -> Soli
     _save_log(
         db,
         etapa="recojo_externo",
+        session_id=payload.session_id,
         tipo_interaccion="recojo_externo",
         descripcion_interaccion=f"Solicitud de recojo externo creada: {codigo}",
         usuario_correo=payload.usuario_correo,

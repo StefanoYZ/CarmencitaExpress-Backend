@@ -38,6 +38,11 @@ VERTICAL_ONLY_CONTENT_KEYWORDS = (
     "electrodomesticos",
 )
 PUBLIC_PRIVACY_NOTICE_VERSION = "2026-10-11"
+PUBLIC_PRIVACY_NOTICE_TEXT = (
+    "CARMENCITA EXPRESS CARGO S.A.C. (RUC 20609708850) tratará los datos del remitente y destinatario "
+    "necesarios para registrar, gestionar, transportar y entregar el envío solicitado. La información se "
+    "almacena en la base de datos de la empresa conforme a la Ley N.° 29733 y su reglamento."
+)
 
 
 class ShipmentPayloadBase(BaseModel):

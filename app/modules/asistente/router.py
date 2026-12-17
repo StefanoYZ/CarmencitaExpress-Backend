@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.dependencies import require_permission, require_role
 from app.modules.asistente.schema import (
     BaseConocimientoCreate,
     BaseConocimientoResponse,
@@ -81,7 +82,8 @@ def create_recojo_externo(payload: SolicitudRecojoCreate, db: Session = Depends(
     return service.create_solicitud_recojo(db, payload)
 
 
-@asistente_router.get("/recojo-externo", response_model=list[SolicitudRecojoResponse])
+@asistente_router.get("/recojo-externo", response_model=list[SolicitudRecojoResponse],
+                      dependencies=[Depends(require_permission("encomiendas.read"))])
 def list_recojo_externo(
     estado: str | None = Query(default=None),
     db: Session = Depends(get_db),
@@ -89,7 +91,8 @@ def list_recojo_externo(
     return service.list_solicitudes_recojo(db, estado=estado)
 
 
-@asistente_router.get("/recojo-externo/{solicitud_id}", response_model=SolicitudRecojoResponse)
+@asistente_router.get("/recojo-externo/{solicitud_id}", response_model=SolicitudRecojoResponse,
+                      dependencies=[Depends(require_permission("encomiendas.read"))])
 def get_recojo_externo(solicitud_id: int, db: Session = Depends(get_db)) -> SolicitudRecojoResponse:
     solicitud = service.get_solicitud_recojo(db, solicitud_id)
     if solicitud is None:
@@ -97,7 +100,8 @@ def get_recojo_externo(solicitud_id: int, db: Session = Depends(get_db)) -> Soli
     return solicitud
 
 
-@asistente_router.patch("/recojo-externo/{solicitud_id}/estado", response_model=SolicitudRecojoResponse)
+@asistente_router.patch("/recojo-externo/{solicitud_id}/estado", response_model=SolicitudRecojoResponse,
+                        dependencies=[Depends(require_permission("encomiendas.update"))])
 def update_recojo_estado(
     solicitud_id: int,
     payload: SolicitudRecojoEstadoUpdate,
@@ -118,7 +122,8 @@ def create_log_asistente(payload: LogAsistenteCreate, db: Session = Depends(get_
     return service.create_log(db, payload)
 
 
-@logs_asistente_router.get("", response_model=list[LogAsistenteResponse])
+@logs_asistente_router.get("", response_model=list[LogAsistenteResponse],
+                           dependencies=[Depends(require_role("ADMIN_GENERAL"))])
 def list_logs_asistente(
     fecha_inicio: datetime | None = Query(default=None),
     fecha_fin: datetime | None = Query(default=None),
@@ -145,7 +150,8 @@ def list_logs_asistente(
     )
 
 
-@logs_asistente_router.get("/reporte", response_model=list[LogAsistenteReportResponse])
+@logs_asistente_router.get("/reporte", response_model=list[LogAsistenteReportResponse],
+                           dependencies=[Depends(require_role("ADMIN_GENERAL"))])
 def report_logs_asistente(
     fecha_inicio: datetime | None = Query(default=None),
     fecha_fin: datetime | None = Query(default=None),

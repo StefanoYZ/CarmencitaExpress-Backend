@@ -30,6 +30,7 @@ from app.modules.shipments.schema import (
     PrivacyNoticeResponse,
     ShipmentResponse,
     ShipmentUpdate,
+    PUBLIC_PRIVACY_NOTICE_TEXT,
     PUBLIC_PRIVACY_NOTICE_VERSION,
 )
 from app.modules.shipments.service import (
@@ -94,7 +95,7 @@ def create_shipment_endpoint(
 def get_public_privacy_notice() -> PrivacyNoticeResponse:
     return PrivacyNoticeResponse(
         version=PUBLIC_PRIVACY_NOTICE_VERSION,
-        text="CARMENCITA EXPRESS CARGO S.A.C. (RUC 20609708850) tratará los datos del remitente y destinatario necesarios para registrar, gestionar, transportar y entregar el envío solicitado. La información se almacena en la base de datos de la empresa conforme a la Ley N.° 29733 y su reglamento.",
+        text=PUBLIC_PRIVACY_NOTICE_TEXT,
     )
 
 

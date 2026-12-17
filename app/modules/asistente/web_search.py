@@ -45,19 +45,6 @@ def respuesta_inicio_recojo_externo() -> str:
     )
 
 
-def es_consulta_sedes_agencia(mensaje: str) -> bool:
-    """Detecta si el cliente menciona una agencia o pregunta por sus sedes."""
-    msg = norm_simple(mensaje)
-    if any(a in msg for a in AGENCIAS_CONOCIDAS):
-        return True
-    marcadores = (
-        "sede", "sedes", "sucursal", "sucursales", "agencias",
-        "cuantas", "cuantos", "donde queda", "donde esta", "donde estan",
-        "ubicacion", "ubicada", "direccion de", "que agencias", "en trujillo",
-    )
-    return any(m in msg for m in marcadores)
-
-
 def _clave_busqueda_sedes(mensaje: str) -> str:
     """Clave de caché: por agencia si se reconoce, si no por el mensaje normalizado."""
     msg = norm_simple(mensaje)
@@ -128,7 +115,7 @@ def _resumir_resultados(mensaje: str, resultados: list[dict]) -> str | None:
     return "Esto encontré sobre las sedes:\n\n" + "\n".join(lineas) + cierre
 
 
-def _responder_consulta_sedes(db: Session, mensaje: str, session_id: str | None = None) -> str | None:
+def responder_consulta_sedes(db: Session, mensaje: str, session_id: str | None = None) -> str | None:
     """Responde sobre sedes de una agencia usando caché en BD o búsqueda web."""
     if not mensaje or not mensaje.strip() or not web_search_service.busqueda_web_disponible():
         return None
@@ -172,16 +159,3 @@ def _responder_consulta_sedes(db: Session, mensaje: str, session_id: str | None 
         resultado="busqueda_web_guardada",
     )
     return respuesta
-
-
-def handle_recojo_externo(db: Session, mensaje: str, session_id: str | None = None) -> str:
-    """Maneja el recojo externo: consulta de sedes (con caché) o el flujo inicial."""
-    if es_consulta_sedes_agencia(mensaje):
-        respuesta = _responder_consulta_sedes(db, mensaje, session_id)
-        if respuesta:
-            return respuesta
-        return (
-            "Para coordinar el recojo necesito la **dirección exacta** o el nombre de la sede "
-            "donde debemos recoger tu paquete. ¿Me la indicas?"
-        )
-    return respuesta_inicio_recojo_externo()
