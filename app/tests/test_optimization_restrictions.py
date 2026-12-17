@@ -2,8 +2,8 @@ import pytest
 
 from app.modules.optimization_poc.models.package import Package3D, is_upright_appliance
 from app.modules.optimization_poc.models.truck import Truck3D
-from app.modules.optimization_poc.algorithms import backtracking_3d
-from app.modules.optimization_poc.algorithms.backtracking_3d import backtracking_3d_algorithm
+from app.modules.optimization_poc import service
+from app.modules.optimization_poc.schema import RunRequest
 from app.modules.optimization_poc.utils.geometry import generate_rotations, orientations
 
 
@@ -56,9 +56,7 @@ def test_regular_package_can_still_rotate():
     assert len(orientations(package, allow_rotation=True)) > 1
 
 
-def test_backtracking_returns_when_search_budget_is_exhausted(monkeypatch):
-    monkeypatch.setattr(backtracking_3d, "BACKTRACKING_MAX_SECONDS", 0.01)
-    monkeypatch.setattr(backtracking_3d, "BACKTRACKING_MAX_NODES", 5)
+def test_worst_fit_reports_packages_that_do_not_fit(monkeypatch):
     truck = Truck3D(
         id="TEST_TRUCK",
         nombre="Camion test",
@@ -70,7 +68,7 @@ def test_backtracking_returns_when_search_budget_is_exhausted(monkeypatch):
     packages = [
         Package3D(
             id=index,
-            codigo=f"QA-BT-{index:03d}",
+            codigo=f"QA-WF-{index:03d}",
             descripcion=f"Caja QA {index}",
             destino="Orocullay" if index % 2 else "Angasmarca",
             orden_entrega=index,
@@ -86,8 +84,9 @@ def test_backtracking_returns_when_search_budget_is_exhausted(monkeypatch):
         for index in range(1, 13)
     ]
 
-    result = backtracking_3d_algorithm(truck, packages)
-
-    assert result["placed_count"] > 0
-    assert result["search_stats"]["interrupted"] is True
-    assert result["search_stats"]["visited_nodes"] <= 5
+    monkeypatch.setattr(service, "get_truck", lambda _: truck.to_schema())
+    monkeypatch.setattr(service, "list_packages", lambda **kwargs: packages)
+    result = service.run_worst_fit(RunRequest(truck_id=truck.id))
+    assert len(result.placements) == 2
+    assert len(result.unplaced_packages) == 10
+    assert result.metrics.overlap_violations == result.metrics.boundary_violations == 0

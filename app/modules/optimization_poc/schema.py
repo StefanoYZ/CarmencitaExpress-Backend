@@ -3,8 +3,6 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 Fragility = Literal["BAJA", "MEDIA", "ALTA"]
-Algorithm = str
-Strategy = Literal["MINIMAX", "MAXIMIN"]
 
 
 class Package(BaseModel):
@@ -35,13 +33,12 @@ class Truck(BaseModel):
 
 
 class RunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     truck_id: str = "CAMION_A"
     package_limit: int = Field(default=20, ge=1, le=70)
     package_codes: list[str] | None = None
     allow_rotation: bool = True
-    strategy: Strategy = "MINIMAX"
-    route: str = "TRUJILLO_OROCULLAY"
-    origin_agency: str = "TRUJILLO"
 
 
 class Placement(BaseModel):
@@ -89,8 +86,7 @@ class Metrics(BaseModel):
 
 class SimulationResponse(BaseModel):
     simulation_id: str
-    algorithm: Algorithm
-    strategy: str | None = None
+    algorithm: Literal["WORST_FIT"]
     truck: Truck
     input_count: int
     ordered_packages: list[Package]

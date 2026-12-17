@@ -1,6 +1,11 @@
 # Algoritmos de optimización de carga 3D — construcción y sustento
 
-Documento técnico de los **7 algoritmos** del módulo `app/modules/optimization_poc`.
+**Producción:** el único algoritmo es Worst Fit. El perfil Estiba ejecuta
+`POST /api/v1/optimization/poc/worst-fit/run`, sin selector de estrategia.
+
+**Comparación histórica:** las secciones siguientes corresponden a la revisión
+`68c26e8`, que conserva los siete modelos y los scripts `comparar_modelos.py`
+y `experimento_modelos.py` para reproducir el estudio.
 Explica cómo está construido cada uno, la infraestructura común que comparten, las
 restricciones físicas y logísticas que respetan, y el sustento (por qué se diseñó
 así) de cada decisión. Se basa en el código real, no en la teoría genérica.

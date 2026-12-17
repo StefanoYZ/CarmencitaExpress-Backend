@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from unicodedata import normalize
 
 from app.modules.optimization_poc.schema import Package, Placement
-from app.modules.optimization_poc.utils.constants import BEST_FIT_3D, DESTINATION_ALIASES, FLAT_ELECTRONIC_RATIO, FRAGILITY_ORDER, MAXIMIN, MINIMAX, ROUTE_RANK, STACK_PRIORITY
+from app.modules.optimization_poc.utils.constants import DESTINATION_ALIASES, FLAT_ELECTRONIC_RATIO, ROUTE_RANK
 
 UPRIGHT_APPLIANCE_KEYWORDS = {
     "AIR FRYER",
@@ -140,19 +140,3 @@ def package_footprint(package: Package3D | Package | Placement) -> float:
     if hasattr(package, "depth") and hasattr(package, "width") and not hasattr(package, "largo_cm"):
         return package.depth * package.width
     return getattr(package, "footprint", getattr(package, "largo_cm") * getattr(package, "ancho_cm"))
-
-
-def package_sort_key(package: Package3D | Package, strategy: str) -> tuple[float, ...]:
-    volume = package_volume(package)
-    footprint = package_footprint(package)
-    route_rank = destination_rank(package)
-    fragility_rank = FRAGILITY_ORDER.get(package.fragilidad, 9)
-    stack_rank = STACK_PRIORITY.get(package.fragilidad, 9)
-
-    if strategy == BEST_FIT_3D:
-        return (-route_rank, package.prioridad, stack_rank, -volume, -footprint, -package.peso_kg, package.codigo)
-    if strategy == MAXIMIN:
-        return (-route_rank, package.prioridad, stack_rank, -footprint, -package.peso_kg, -volume, package.codigo)
-    if strategy == MINIMAX:
-        return (-route_rank, -volume, -package.peso_kg, package.prioridad, stack_rank, package.codigo)
-    return (-route_rank, package.prioridad, stack_rank, fragility_rank, -footprint, -volume, package.codigo)

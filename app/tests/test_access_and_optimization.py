@@ -1,4 +1,3 @@
-import pytest
 from datetime import timedelta
 
 from app.modules.optimization_poc.test_data import seed_test_packages
@@ -70,39 +69,30 @@ def test_admin_creates_and_toggles_user_without_email(api_client, admin_headers)
 
 def test_admin_cannot_run_optimization(api_client, admin_headers):
     response = api_client.post(
-        "/api/v1/optimization/poc/first-fit/run",
+        "/api/v1/optimization/poc/worst-fit/run",
         headers=admin_headers,
         json={"truck_id": "CAMION_A", "package_limit": 5, "allow_rotation": True},
     )
     assert response.status_code == 403
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/api/v1/optimization/poc/first-fit/run",
-        "/api/v1/optimization/poc/best-fit/run",
-        "/api/v1/optimization/poc/backtracking/run",
-        "/api/v1/optimization/poc/worst-fit/run",
-        "/api/v1/optimization/poc/best-fit-decreasing/run",
-        "/api/v1/optimization/poc/minimax-maximin/run",
-    ],
-)
-def test_all_optimization_algorithms_are_enabled(
-    api_client,
-    estiba_headers,
-    path,
-):
-    # Los 7 modelos estan habilitados para poder probarlos desde la interfaz.
+def test_only_worst_fit_is_available(api_client, estiba_headers):
+    path = "/api/v1/optimization/poc/worst-fit/run"
+    assert {
+        route.path for route in api_client.app.routes
+        if route.path.startswith("/api/v1/optimization/poc/") and route.path.endswith("/run")
+    } == {path}
+    assert api_client.post(path, headers=estiba_headers, json={"strategy": "MINIMAX"}).status_code == 422
     response = api_client.post(
         path,
         headers=estiba_headers,
         json={"truck_id": "CAMION_A", "package_limit": 12, "allow_rotation": True},
     )
     assert response.status_code == 200, response.text
+    assert response.json()["algorithm"] == "WORST_FIT"
 
 
-def test_best_fit_decreasing_uses_registered_shipments_and_skips_envelopes(
+def test_worst_fit_uses_registered_shipments_and_skips_envelopes(
     api_client,
     secretaria_headers,
     estiba_headers,
@@ -149,7 +139,7 @@ def test_best_fit_decreasing_uses_registered_shipments_and_skips_envelopes(
     assert next(item for item in packages if item["codigo"] == envelope_code)["requires_packing"] is False
 
     response = api_client.post(
-        "/api/v1/optimization/poc/best-fit-decreasing/run",
+        "/api/v1/optimization/poc/worst-fit/run",
         headers=estiba_headers,
         json={"truck_id": "CAMION_A", "package_limit": 4, "allow_rotation": True},
     )
@@ -191,7 +181,7 @@ def test_run_with_package_codes_filters_selected_shipments(
         codes.append(created.json()["codigo_encomienda"])
 
     response = api_client.post(
-        "/api/v1/optimization/poc/best-fit-decreasing/run",
+        "/api/v1/optimization/poc/worst-fit/run",
         headers=estiba_headers,
         json={"truck_id": "CAMION_A", "package_codes": codes, "allow_rotation": True},
     )
@@ -219,12 +209,11 @@ def test_optimization_test_batch_matches_scenario_and_respects_agency(
     codes = [item["codigo"] for item in scenario.json()["packages"]]
     assert set(codes) == {shipment.shipment_code for shipment in test_shipments}
 
-    for path in ("first-fit", "minimax-maximin", "best-fit", "worst-fit", "best-fit-decreasing", "backtracking"):
-        response = api_client.post(
-            f"/api/v1/optimization/poc/{path}/run",
-            headers=estiba_headers,
-            json={"truck_id": "CAMION_A", "package_codes": codes, "allow_rotation": True},
-        )
-        assert response.status_code == 200, (path, response.text)
-        assert response.json()["input_count"] == len(codes)
-        assert {item["codigo"] for item in response.json()["ordered_packages"]} == set(codes)
+    response = api_client.post(
+        "/api/v1/optimization/poc/worst-fit/run",
+        headers=estiba_headers,
+        json={"truck_id": "CAMION_A", "package_codes": codes, "allow_rotation": True},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["input_count"] == len(codes)
+    assert {item["codigo"] for item in response.json()["ordered_packages"]} == set(codes)

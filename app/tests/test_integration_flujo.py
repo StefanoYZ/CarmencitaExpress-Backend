@@ -233,7 +233,7 @@ def test_it05_encomiendas_registradas_alimentan_optimizacion_estiba(
         assert created.status_code == 201, created.text
 
     run = api_client.post(
-        "/api/v1/optimization/poc/best-fit-decreasing/run",
+        "/api/v1/optimization/poc/worst-fit/run",
         headers=estiba_headers,
         json={"truck_id": "CAMION_A", "package_limit": 3, "allow_rotation": True},
     )

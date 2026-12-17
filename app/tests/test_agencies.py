@@ -263,7 +263,7 @@ def test_agency_users_and_dashboard_are_server_scoped(
     assert {item["codigo"] for item in own_packages.json()} == {first_shipment.json()["codigo_encomienda"]}
     other_code = second_shipment.json()["codigo_encomienda"]
     excluded = api_client.post(
-        "/api/v1/optimization/poc/first-fit/run", headers=estiba_auth,
+        "/api/v1/optimization/poc/worst-fit/run", headers=estiba_auth,
         json={"truck_id": "CAMION_A", "package_codes": [other_code]},
     )
     assert excluded.status_code == 200
