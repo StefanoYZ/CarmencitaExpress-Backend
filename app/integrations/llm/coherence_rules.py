@@ -308,8 +308,7 @@ def _descripcion_sin_sentido(desc: str) -> dict | None:
         return {
             "campo": "descripcion",
             "mensaje": (
-                "La descripción no puede ser solo números o símbolos. Describe brevemente "
-                "el contenido del paquete (por ejemplo: «ropa», «documentos», «repuestos»)."
+                "La descripción solo contiene números o símbolos. Escribe qué envías, por ejemplo «ropa»."
             ),
         }
     tokens = [t for t in re.findall(r"[a-zñ]+", norm) if len(t) >= 3]
@@ -317,16 +316,14 @@ def _descripcion_sin_sentido(desc: str) -> dict | None:
         return {
             "campo": "descripcion",
             "mensaje": (
-                "La descripción es muy corta o poco clara. Escribe en palabras qué contiene "
-                "el paquete (por ejemplo: «ropa», «documentos»)."
+                "La descripción es muy corta. Escribe qué envías, por ejemplo «documentos»."
             ),
         }
     if all(_token_sin_sentido(t) for t in tokens):
         return {
             "campo": "descripcion",
             "mensaje": (
-                "La descripción no parece describir un contenido real. Escribe en palabras "
-                "qué contiene el paquete (por ejemplo: «ropa», «documentos», «artículos de cocina»)."
+                "No reconocí el contenido. Describe qué envías, por ejemplo «artículos de cocina»."
             ),
         }
     return None

@@ -105,7 +105,7 @@ def finish_boleta_log(
 ) -> LogEmisionBoleta:
     log = db.query(LogEmisionBoleta).filter(LogEmisionBoleta.id == log_id).first()
     if log is None:
-        raise LookupError("Log de emision de boleta no encontrado")
+        raise LookupError("No encontramos el registro de emisión de la boleta.")
     _finish_boleta_log(log, timestamp_fin or business_now())
     if commit:
         db.add(log)
@@ -450,7 +450,7 @@ def _get_service_log(
             only_open=False,
         )
     if log is None:
-        raise LookupError("Log de servicio de transporte no encontrado")
+        raise LookupError("No encontramos el registro de transporte.")
     return log
 
 
@@ -540,7 +540,7 @@ def iniciar_orden_carga(
 ) -> list[LogCargaPaquete]:
     """Crea un log por cada paquete. El inicio del primero es ahora; los demás quedan pending."""
     if not encomienda_ids:
-        raise ValueError("Se requiere al menos un encomienda_id")
+        raise ValueError("Indica el identificador de al menos una encomienda.")
     orden_id = orden_carga_id or f"OC-{uuid.uuid4().hex[:8].upper()}"
     now = timestamp_inicio or business_now()
     today = now.date()

@@ -32,16 +32,8 @@ CACHE_SEDES_DIAS = 30
 
 def respuesta_inicio_recojo_externo() -> str:
     return (
-        "Para solicitar un **recojo externo** primero necesito cotizar la encomienda.\n\n"
-        "Indícame estos datos:\n"
-        "• **Agencia** donde debemos recogerla (por ejemplo, **Shalom** u **OLVA**)\n"
-        "• **Contenido** (qué se va a recoger)\n"
-        "• **Peso** aproximado en kg\n"
-        "• **Dimensiones** del paquete (largo × ancho × alto en cm)\n"
-        "• **Nivel de fragilidad**\n\n"
-        "Con eso te doy una cotización. Si la aceptas, luego te pediré los datos de recepción.\n\n"
-        "Comencemos: **¿en qué agencia debemos recoger tu paquete?** "
-        "Dime el nombre (por ejemplo, **Shalom** u **OLVA**) y te muestro sus sedes disponibles en Trujillo."
+        "¿En qué agencia de Trujillo debemos recoger tu paquete? "
+        "Dime el nombre de la empresa de transporte, por ejemplo **Shalom** u **OLVA**, para buscar sus sedes."
     )
 
 

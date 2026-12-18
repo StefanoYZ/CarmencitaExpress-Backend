@@ -11,7 +11,7 @@ from app.modules.optimization_poc.utils.constants import (
 
 DEFAULT_ROUTE = "TRUJILLO_OROCULLAY"
 MIN_SUPPORT_RATIO = 0.60
-UNLOADING_ASSUMPTION = "Los destinos mas lejanos se cargan primero y se ubican al fondo del box."
+UNLOADING_ASSUMPTION = "Carga primero los paquetes de los destinos más lejanos, junto a la cabina."
 STACKING_FACTORS = {
     "ALTA": 0.0,
     "MEDIA": 0.5,
@@ -38,7 +38,7 @@ def validate_origin_and_destinations(
 ) -> None:
     normalized_origin = normalize_text(origin_agency)
     if normalized_origin not in selected_route:
-        raise ValueError(f"Origen no soportado para la PoC: {origin_agency}")
+        raise ValueError(f"No hay una ruta de carga desde {origin_agency}. Revisa el origen.")
 
     invalid_destinations = sorted(
         {
@@ -49,7 +49,7 @@ def validate_origin_and_destinations(
     )
     if invalid_destinations:
         raise ValueError(
-            "Destinos fuera de la ruta logistica: "
+            "Revisa los destinos fuera de la ruta: "
             + ", ".join(invalid_destinations)
         )
 

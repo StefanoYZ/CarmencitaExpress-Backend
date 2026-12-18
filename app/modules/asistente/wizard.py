@@ -67,20 +67,14 @@ def _message_skips_phone(mensaje: str) -> bool:
 
 def _respuesta_inicio_cotizacion() -> str:
     return (
-        "Para cotizar tu envío necesitaré la siguiente información:\n\n"
-        "• Sede de destino\n"
-        "• Descripción del contenido\n"
-        "• Peso (kg)\n"
-        "• Dimensiones del paquete (largo × ancho × alto en cm)\n"
-        "• Nivel de fragilidad\n\n"
-        "Comencemos. Por favor indícame la **Sede de destino**."
+        "Para cotizar tu envío, dime cuál es la **sede de destino**."
     )
 
 
 _PREGUNTAS_COTIZACION: dict[str, str] = {
-    "destino": "Por favor indícame la **Sede de destino**.",
-    "descripcion": "¿Cuál es la **descripción del contenido** que deseas enviar?",
-    "peso_kg": "¿Cuál es el **peso aproximado en kg**?",
+    "destino": "¿Cuál es la **sede de destino**?",
+    "descripcion": "¿Qué contiene el paquete?",
+    "peso_kg": "¿Cuánto pesa el paquete en kilos?",
     "dimensiones": "¿Cuáles son las **dimensiones del paquete**? Ingresa largo × ancho × alto en cm. Ejemplo: 30x20x15",
     "fragilidad": "¿Qué **nivel de fragilidad** tiene? Puedes responder **BAJA**, **MEDIA** o **ALTA**.",
 }
@@ -426,8 +420,7 @@ def handle_recojo(
 def _cancelar_wizard() -> tuple[str, dict | None, bool, str | None, int | None]:
     """Aborta el pre-registro y limpia el estado del wizard en el frontend."""
     return (
-        "De acuerdo, cancelé el pre-registro. No se guardó nada. "
-        "Si más adelante deseas enviar un paquete, aquí estaré para ayudarte. 😊",
+        "Cancelé el pre-registro.",
         None, False, "preregistro_cancelado", None,
     )
 
@@ -519,17 +512,13 @@ def _manejar_respuesta_confirmacion(
             # Pasa a elegir método de pago (en línea ahora o en agencia).
             datos["_pago_pendiente"] = True
             respuesta = (
-                "¡Pre-registro creado con éxito!\n"
-                f"Código: **{codigo}**\n\n"
-                "¿Cómo deseas pagar?\n"
-                "• **En línea** — paga ahora con Yape o tarjeta y tu encomienda queda registrada al instante.\n"
-                f"• **En agencia** - paga de forma presencial en la sede de {datos.get('origen', 'Trujillo')}.\n\n"
-                "Responde **en línea** o **en agencia**."
+                f"Tu código de pre-registro es **{codigo}**.\n\n"
+                "Escribe **en línea** para pagar con Yape o tarjeta, o **en agencia** "
+                f"para pagar en la sede de {datos.get('origen', 'Trujillo')}."
             )
             return respuesta, datos, True, "elegir_metodo_pago", resultado.id
         return (
-            "Tuve un problema al registrar tu envío. "
-            "Comunícate con la secretaría o intenta de nuevo.",
+            "No pude registrar tu envío. Inténtalo de nuevo o consulta con la agencia.",
             datos or None, False, None, None,
         )
 
@@ -544,15 +533,14 @@ def _manejar_respuesta_confirmacion(
             return pregunta, datos or None, True, "iniciar_preregistro", None
         datos["_confirmado"] = "modificando"
         return (
-            "Entendido. ¿Qué dato deseas modificar?\n\n"
+            "¿Qué dato quieres cambiar?\n\n"
             "Puedes decirme: **remitente**, **destinatario**, **destino**, "
             "**descripción**, **peso**, **dimensiones** o **fragilidad**.",
             datos, True, "pendiente_confirmacion", None,
         )
 
     return (
-        "Por favor confirma respondiendo **Sí** para crear el pre-registro "
-        "o **No** si deseas modificar algún dato.",
+        "Responde **Sí** para crear el pre-registro o **No** para corregir los datos.",
         datos, True, "pendiente_confirmacion", None,
     )
 
@@ -579,19 +567,16 @@ def _manejar_eleccion_pago(
     if online and not agencia:
         datos_pago = {k: v for k, v in datos.items() if not k.startswith("_")}
         return (
-            "Perfecto, te llevo a la pantalla de **confirmación y pago en línea** para que pagues "
-            "ahora con Yape o tarjeta. Al aprobarse el pago, tu encomienda quedará registrada. 💳",
+            "Revisa los datos del envío y elige **Yape** o **tarjeta** para pagar.",
             datos_pago, True, "pagar_online", encomienda_id,
         )
     if agencia and not online:
         return (
-            f"Puedes acercarte a la **agencia en {datos.get('origen', 'Trujillo')}** para pagar y formalizar tu envío. "
-            "La secretaria validará la cara/base del paquete antes del cobro. 😊",
+            f"Lleva tu encomienda y el código de pre-registro a la **agencia de {datos.get('origen', 'Trujillo')}** para pagar.",
             None, True, "preregistro_creado", encomienda_id,
         )
     return (
-        "¿Cómo prefieres pagar? Responde **en línea** para pagar ahora con Yape o tarjeta, "
-        "o **en agencia** para pagar de forma presencial al llegar.",
+        "¿Dónde prefieres pagar? Responde **en línea** o **en agencia**.",
         datos, True, "elegir_metodo_pago", encomienda_id,
     )
 
@@ -694,7 +679,7 @@ def _handle_preregistro_wizard(
             )
             return (
                 f"El **DNI del {quien}** debe tener exactamente **8 dígitos** (solo números). "
-                f"Por favor ingrésalo nuevamente.{extra}",
+                f"Vuelve a ingresarlo.{extra}",
                 datos or None, True, "iniciar_preregistro", None,
             )
     elif campo_esperado in ("remitente_telefono", "destinatario_telefono"):
@@ -711,7 +696,7 @@ def _handle_preregistro_wizard(
             elif _contiene_numero(request.mensaje):
                 return (
                     f"El **número de celular del {quien}** debe tener **9 dígitos** y empezar con **9** "
-                    "(ej: 987654321). Por favor ingrésalo nuevamente, o escribe *no tengo* para continuar.",
+                    "(por ejemplo, 987654321). Corrige el número o escribe *no tengo* para continuar.",
                     datos or None, True, "iniciar_preregistro", None,
                 )
     elif campo_esperado == "destino":
@@ -728,7 +713,7 @@ def _handle_preregistro_wizard(
         elif _contiene_numero(request.mensaje):
             return (
                 "El **peso** debe ser un número mayor a 0 en kilogramos (ej: 2.5). "
-                "Por favor ingrésalo nuevamente.",
+                "Vuelve a ingresarlo.",
                 datos or None, True, "iniciar_preregistro", None,
             )
     elif campo_esperado == "dimensiones":
@@ -738,7 +723,7 @@ def _handle_preregistro_wizard(
         elif _contiene_numero(request.mensaje):
             return (
                 "Necesito las **3 dimensiones**: largo × ancho × alto en cm (ej: 30x20x15). "
-                "Por favor ingrésalas nuevamente.",
+                "Vuelve a ingresarlas.",
                 datos or None, True, "iniciar_preregistro", None,
             )
     elif campo_esperado == "fragilidad":

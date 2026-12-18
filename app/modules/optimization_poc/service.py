@@ -27,11 +27,11 @@ def get_scenario(limit: int | None = None, db: Session | None = None, agency_id:
         packages=_source_packages(limit=limit, db=db, agency_id=agency_id),
         trucks=list_trucks(),
         coordinate_system={
-            "x": "ancho del camion",
-            "y": "altura del camion",
-            "z": "largo o profundidad del camion",
+            "x": "Ancho del camión",
+            "y": "Altura del camión",
+            "z": "Largo del camión",
             "origin": "(0,0,0) esquina inferior izquierda del fondo de la bodega, junto a la cabina",
-            "front": "Z = 0 es el fondo del camion junto a la cabina",
+            "front": "Z = 0 corresponde al fondo del camión, junto a la cabina.",
             "door": "Z = largo_cm es la puerta de carga",
         },
     )
@@ -44,7 +44,7 @@ def run_worst_fit(
 ) -> SimulationResponse:
     truck_schema = get_truck(request.truck_id)
     if not truck_schema:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Camion no encontrado para la PoC.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos el camión. Elige otro para simular la carga.")
 
     truck = Truck3D.from_schema(truck_schema)
     source_packages = packages_from_request(request, db=db, agency_id=agency_id)

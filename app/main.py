@@ -39,6 +39,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Payment-Simulated"],
 )
 
 app.include_router(clients_router, prefix=settings.api_prefix)

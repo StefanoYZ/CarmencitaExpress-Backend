@@ -282,7 +282,7 @@ def cancel_shipment(
     db: Session, shipment: Shipment, *, actor_user_id: int | None = None
 ) -> Shipment:
     return cancel_shipment_with_reason(
-        db, shipment, "Anulacion solicitada desde endpoint DELETE", actor_user_id=actor_user_id
+        db, shipment, "Solicitud de anulación de la encomienda.", actor_user_id=actor_user_id
     )
 
 

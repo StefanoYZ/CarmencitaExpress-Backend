@@ -185,7 +185,7 @@ def test_boleta_rechazada_sin_confirmar_pago(
     )
 
     assert response.status_code == 400, response.text
-    assert "payment" in response.json()["detail"].lower()
+    assert "confirma el pago" in response.json()["detail"].lower()
 
 
 def test_boleta_rechazada_para_encomienda_preregistrada(

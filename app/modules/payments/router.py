@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Body, Depends, Header, HTTPException
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -31,13 +31,14 @@ def get_public_key(db: Session = Depends(get_db)):
     if not MERCADOPAGO_PUBLIC_KEY:
         raise HTTPException(
             status_code=503,
-            detail="MERCADOPAGO_PUBLIC_KEY no esta configurado.",
+            detail="El pago en línea no está disponible. Consulta con la agencia.",
         )
     return {"publicKey": MERCADOPAGO_PUBLIC_KEY}
 
 
 @router.post("/process-payment")
 def create_payment(
+    response: Response,
     data: dict = Body(...),
     authorization: str | None = Header(default=None),
     db: Session = Depends(get_db),
@@ -50,7 +51,10 @@ def create_payment(
     authenticated_user = resolve_user_from_authorization(db, authorization)
 
     try:
-        result = process_payment(data) if mercadopago_flow_enabled(db) else simulate_payment(data)
+        simulated = not mercadopago_flow_enabled(db)
+        if simulated:
+            response.headers["X-Payment-Simulated"] = "true"
+        result = simulate_payment(data) if simulated else process_payment(data)
     except ValueError as error:
         register_charge_log(
             db,
@@ -82,12 +86,9 @@ def create_payment(
         modality=CARD_MODALITY,
     )
     if api_status not in [200, 201]:
-        response = result.get("response") or {}
-        cause = response.get("cause")
-        detail = response.get("message") or response.get("error") or cause or response
         raise HTTPException(
             status_code=api_status if 400 <= api_status < 500 else 502,
-            detail=detail,
+            detail="Mercado Pago no confirmó el pago. Revisa tus movimientos antes de volver a pagar.",
         )
 
     if str(result.get("payment_status") or "").lower() == "approved" and data.get("encomienda_id"):
@@ -106,7 +107,7 @@ def create_payment(
                 db,
                 shipment,
                 event_type="PAGO_APROBADO",
-                description="El pago del envío fue aprobado.",
+                description="Pago de prueba con tarjeta. No hubo cobro." if simulated else "Pago con tarjeta aprobado.",
                 actor=authenticated_user,
                 source="INTERNO" if authenticated_user else "PUBLIC_WEB",
                 visible_to_customer=True,

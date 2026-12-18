@@ -72,11 +72,16 @@ def generate_electronic_receipt_pdf(
         "<b>CARMENCITA EXPRESS</b><br/><font size='8'>TRANSPORTE Y CARGA GENERAL</font>",
         body,
     )
+    environment_label = {
+        "mock": "SIMULACIÓN LOCAL · SIN VALOR TRIBUTARIO",
+        "beta": "SUNAT BETA · SIN VALOR TRIBUTARIO",
+    }.get(receipt.environment)
     document_box = Table(
         [
-            [Paragraph("BOLETA DE VENTA ELECTRONICA", table_header)],
+            [Paragraph("BOLETA DE VENTA ELECTRÓNICA", table_header)],
             [Paragraph(f"<font size='15'><b>{receipt.series}-{receipt.number}</b></font>", body)],
-            [Paragraph("RUC 20161515648 - ENTORNO SUNAT BETA", small)],
+            [Paragraph("RUC 20161515648", small)],
+            *([[Paragraph(environment_label, heading)]] if environment_label else []),
         ],
         colWidths=[72 * mm],
     )
@@ -99,12 +104,12 @@ def generate_electronic_receipt_pdf(
 
     emitter = Paragraph(
         "<b>CARMENCITA EXPRESS CARGO</b><br/>"
-        "Av. America Sur 257, Trujillo 13006<br/>"
+        "Av. América Sur 257, Trujillo 13006<br/>"
         "Servicio de transporte de encomiendas",
         body,
     )
     receipt_meta = Paragraph(
-        f"<b>Fecha de emision:</b> {receipt.issue_date}<br/>"
+        f"<b>Fecha de emisión:</b> {receipt.issue_date}<br/>"
         f"<b>Moneda:</b> {receipt.currency}",
         body,
     )
@@ -126,20 +131,20 @@ def generate_electronic_receipt_pdf(
 
     story.append(Paragraph("DATOS DEL CLIENTE", heading))
     client_data = [
-        ["Nombre / Razon social", shipment.sender_name],
+        ["Nombre o razón social", shipment.sender_name],
         ["Documento", f"{shipment.sender_document_type} {shipment.sender_document_number}"],
-        ["Direccion", shipment.sender_address or "-"],
-        ["Codigo de encomienda", shipment.shipment_code],
+        ["Dirección", shipment.sender_address or "-"],
+        ["Código de encomienda", shipment.shipment_code],
     ]
     story.extend([_information_table(client_data, body), Spacer(1, 6 * mm)])
 
     story.append(Paragraph("DETALLE DEL SERVICIO", heading))
     detail_data = [
         [
-            Paragraph("Descripcion", table_header),
+            Paragraph("Descripción", table_header),
             Paragraph("Ruta", table_header),
             Paragraph("Cant.", table_header),
-            Paragraph("Valor venta", table_header),
+            Paragraph("Valor de venta", table_header),
         ],
         [
             Paragraph(_escape(shipment.description), body),
@@ -201,6 +206,7 @@ def generate_electronic_receipt_pdf(
 
 def generate_mock_receipt_pdf(record: MockReceiptRecord) -> bytes:
     receipt = SimpleNamespace(
+        environment="mock",
         series=record.series,
         number=record.number,
         issue_date=record.issue_date,

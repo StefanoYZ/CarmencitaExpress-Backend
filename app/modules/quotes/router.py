@@ -19,11 +19,11 @@ def calculate_quote_endpoint(
     current_user: InternalUser = Depends(require_permission("cotizaciones.calculate")),
 ) -> QuoteResponse:
     if get_scoped_shipment(db, payload.shipment_id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     try:
         quote = calculate_quote(db, payload.shipment_id, actor_user_id=current_user.id)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if quote is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     return quote

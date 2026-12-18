@@ -22,7 +22,7 @@ class ClientBase(BaseModel):
     def validate_document_type(cls, value: str | None) -> str:
         document_type = value.strip().upper() if value else "DNI"
         if document_type != "DNI":
-            raise ValueError("tipo_documento must be DNI for local clientes")
+            raise ValueError("Elige DNI como tipo de documento.")
         return document_type
 
     @field_validator("dni")
@@ -30,9 +30,9 @@ class ClientBase(BaseModel):
     def validate_dni(cls, value: str) -> str:
         dni = value.strip() if value else ""
         if not dni.isdigit():
-            raise ValueError("dni must contain only numbers")
+            raise ValueError("Ingresa solo números en el DNI.")
         if len(dni) != 8:
-            raise ValueError("dni must have exactly 8 digits")
+            raise ValueError("El DNI debe tener 8 dígitos.")
         return dni
 
     @field_validator("full_name")
@@ -40,7 +40,7 @@ class ClientBase(BaseModel):
     def validate_full_name(cls, value: str) -> str:
         name = _normalize_spaces(value)
         if not name:
-            raise ValueError("nombre_completo cannot be empty")
+            raise ValueError("Ingresa el nombre completo.")
         return name
 
     @field_validator("phone")
@@ -50,13 +50,13 @@ class ClientBase(BaseModel):
         if phone is None:
             return None
         if not phone.isdigit():
-            raise ValueError("telefono must contain only numbers")
+            raise ValueError("Ingresa solo números en el celular.")
         if len(phone) != 9:
-            raise ValueError("telefono must have exactly 9 digits")
+            raise ValueError("El celular debe tener 9 dígitos.")
         if not phone.startswith("9"):
-            raise ValueError("telefono must start with 9")
+            raise ValueError("El celular debe empezar con 9.")
         if len(set(phone)) == 1:
-            raise ValueError("telefono cannot repeat the same digit 9 times")
+            raise ValueError("El celular no puede repetir el mismo dígito 9 veces.")
         return phone
 
     @field_validator("email")
@@ -67,7 +67,7 @@ class ClientBase(BaseModel):
             return None
         email = email.lower()
         if not EMAIL_PATTERN.fullmatch(email):
-            raise ValueError("correo must be valid")
+            raise ValueError("Ingresa un correo válido.")
         return email
 
     @field_validator("address")
@@ -104,13 +104,13 @@ class ClientUpdate(BaseModel):
         if phone is None:
             return None
         if not phone.isdigit():
-            raise ValueError("telefono must contain only numbers")
+            raise ValueError("Ingresa solo números en el celular.")
         if len(phone) != 9:
-            raise ValueError("telefono must have exactly 9 digits")
+            raise ValueError("El celular debe tener 9 dígitos.")
         if not phone.startswith("9"):
-            raise ValueError("telefono must start with 9")
+            raise ValueError("El celular debe empezar con 9.")
         if len(set(phone)) == 1:
-            raise ValueError("telefono cannot repeat the same digit 9 times")
+            raise ValueError("El celular no puede repetir el mismo dígito 9 veces.")
         return phone
 
     @field_validator("email")
@@ -121,7 +121,7 @@ class ClientUpdate(BaseModel):
             return None
         email = email.lower()
         if not EMAIL_PATTERN.fullmatch(email):
-            raise ValueError("correo must be valid")
+            raise ValueError("Ingresa un correo válido.")
         return email
 
     @field_validator("address")

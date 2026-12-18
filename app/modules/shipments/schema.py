@@ -77,7 +77,7 @@ class ShipmentPayloadBase(BaseModel):
     @classmethod
     def required_text(cls, value: str) -> str:
         if not value or not value.strip():
-            raise ValueError("The field cannot be empty")
+            raise ValueError("Completa este campo.")
         return value.strip()
 
     @field_validator("sender_name", "recipient_name", "description")
@@ -85,7 +85,7 @@ class ShipmentPayloadBase(BaseModel):
     def normalize_required_text(cls, value: str) -> str:
         normalized = _normalize_spaces(value)
         if not normalized:
-            raise ValueError("The field cannot be empty")
+            raise ValueError("Completa este campo.")
         return normalized
 
     @field_validator("origin", "destination")
@@ -93,7 +93,7 @@ class ShipmentPayloadBase(BaseModel):
     def normalize_route(cls, value: str) -> str:
         normalized = _normalize_spaces(value)
         if not normalized:
-            raise ValueError("origin and destination cannot be empty")
+            raise ValueError("Elige el origen y el destino.")
         return normalized
 
     @field_validator(
@@ -132,13 +132,13 @@ class ShipmentPayloadBase(BaseModel):
         if value is None:
             return None
         if not value.isdigit():
-            raise ValueError("phone must contain only numbers")
+            raise ValueError("Ingresa solo números en el celular.")
         if len(value) != 9:
-            raise ValueError("phone must have exactly 9 digits")
+            raise ValueError("El celular debe tener 9 dígitos.")
         if not value.startswith("9"):
-            raise ValueError("phone must start with 9")
+            raise ValueError("El celular debe empezar con 9.")
         if len(set(value)) == 1:
-            raise ValueError("phone cannot repeat the same digit 9 times")
+            raise ValueError("El celular no puede repetir el mismo dígito 9 veces.")
         return value
 
     @field_validator("sender_email", "recipient_email")
@@ -148,25 +148,25 @@ class ShipmentPayloadBase(BaseModel):
             return None
         email = value.strip().lower()
         if not EMAIL_PATTERN.fullmatch(email):
-            raise ValueError("email must be valid")
+            raise ValueError("Ingresa un correo válido.")
         return email
 
     @field_validator("weight_kg")
     @classmethod
     def weight_must_be_positive(cls, value: float) -> float:
         if not math.isfinite(value) or value <= 0:
-            raise ValueError("weight_kg must be greater than 0")
+            raise ValueError("El peso debe ser mayor a 0.")
         if value > MAX_WEIGHT_KG:
-            raise ValueError(f"weight_kg must not exceed {MAX_WEIGHT_KG:g} kg")
+            raise ValueError(f"El peso no debe superar {MAX_WEIGHT_KG:g} kg.")
         return value
 
     @field_validator("length_cm", "width_cm", "height_cm")
     @classmethod
     def dimensions_must_be_non_negative(cls, value: float) -> float:
         if not math.isfinite(value) or value < 0:
-            raise ValueError("length_cm, width_cm and height_cm cannot be negative")
+            raise ValueError("El largo, el ancho y el alto no pueden ser negativos.")
         if value > MAX_DIMENSION_CM:
-            raise ValueError(f"dimensions must not exceed {MAX_DIMENSION_CM:g} cm")
+            raise ValueError(f"Las medidas no deben superar {MAX_DIMENSION_CM:g} cm.")
         return value
 
     @field_validator("fragility")
@@ -174,7 +174,7 @@ class ShipmentPayloadBase(BaseModel):
     def normalize_fragility(cls, value: str) -> str:
         fragility = value.strip().upper() if value else ""
         if fragility not in FRAGILITY_VALUES:
-            raise ValueError("fragility must be BAJA, MEDIA or ALTA")
+            raise ValueError("Elige fragilidad baja, media o alta.")
         return fragility
 
     @field_validator("content_type")
@@ -184,7 +184,7 @@ class ShipmentPayloadBase(BaseModel):
             return None
         normalized = value.strip().upper()
         if not normalized:
-            raise ValueError("tipo_contenido cannot be empty")
+            raise ValueError("Elige el tipo de contenido.")
         return normalized
 
     @field_validator("base_orientation")
@@ -195,28 +195,28 @@ class ShipmentPayloadBase(BaseModel):
         normalized = value.strip().upper()
         if normalized not in BASE_ORIENTATION_VALUES:
             raise ValueError(
-                "orientacion_base must be LARGO_ANCHO, LARGO_ALTO or ANCHO_ALTO"
+                "Elige una de las tres caras del paquete como base."
             )
         return normalized
 
     @model_validator(mode="after")
     def validate_document_numbers(self):
-        _validate_document_number(self.sender_document_type, self.sender_document_number, "remitente_numero_documento")
+        _validate_document_number(self.sender_document_type, self.sender_document_number, "remitente")
         if self.recipient_document_number:
             _validate_document_number(
                 self.recipient_document_type,
                 self.recipient_document_number,
-                "destinatario_numero_documento",
+                "destinatario",
             )
         if self.origin.casefold() == self.destination.casefold():
-            raise ValueError("origin and destination must be different")
+            raise ValueError("El destino debe ser diferente al origen.")
         if self.content_type != "DOCUMENTOS" and any(
             dimension <= 0
             for dimension in (self.length_cm, self.width_cm, self.height_cm)
         ):
-            raise ValueError("package dimensions must be greater than 0")
+            raise ValueError("Las medidas del paquete deben ser mayores a 0.")
         if self.content_type != "DOCUMENTOS" and not self.base_orientation:
-            raise ValueError("orientacion_base is required for packages")
+            raise ValueError("Elige la cara que servirá de base.")
         if self.content_type != "DOCUMENTOS" and not _base_orientation_is_safe(
             content_type=self.content_type,
             description=self.description,
@@ -227,12 +227,12 @@ class ShipmentPayloadBase(BaseModel):
             height_cm=self.height_cm,
         ):
             raise ValueError(
-                "orientacion_base is not safe for this package; select the base that keeps it upright"
+                "Con esta base, el paquete viajaría acostado. Elige una cara que lo mantenga de pie."
             )
         if self.content_type == "DOCUMENTOS":
             if self.weight_kg > MAX_ENVELOPE_WEIGHT_KG:
                 raise ValueError(
-                    f"un sobre (DOCUMENTOS) no puede pesar mas de {MAX_ENVELOPE_WEIGHT_KG:g} kg"
+                    f"Un sobre no puede pesar más de {MAX_ENVELOPE_WEIGHT_KG:g} kg."
                 )
             self.base_orientation = None
         return self
@@ -252,11 +252,11 @@ class ShipmentPayloadBase(BaseModel):
             return self
         if self.sender_phone and self.recipient_phone and self.sender_phone == self.recipient_phone:
             raise ValueError(
-                "sender and recipient cannot share the same phone unless they are the same person (same DNI)"
+                "Solo puedes usar el mismo celular si el remitente y el destinatario tienen el mismo DNI."
             )
         if self.sender_email and self.recipient_email and self.sender_email == self.recipient_email:
             raise ValueError(
-                "sender and recipient cannot share the same email unless they are the same person (same DNI)"
+                "Solo puedes usar el mismo correo si el remitente y el destinatario tienen el mismo DNI."
             )
         return self
 
@@ -275,14 +275,14 @@ class ShipmentPreRegistrationCreate(ShipmentPayloadBase):
     @classmethod
     def require_privacy_notice_acceptance(cls, value: bool) -> bool:
         if value is not True:
-            raise ValueError("Debe aceptar expresamente el aviso de privacidad")
+            raise ValueError("Lee y acepta el aviso de privacidad para continuar.")
         return value
 
     @field_validator("privacy_notice_version")
     @classmethod
     def require_current_privacy_notice(cls, value: str) -> str:
         if value.strip() != PUBLIC_PRIVACY_NOTICE_VERSION:
-            raise ValueError("Debe aceptar la version vigente del aviso de privacidad")
+            raise ValueError("Revisa y acepta la versión vigente del aviso de privacidad.")
         return PUBLIC_PRIVACY_NOTICE_VERSION
 
 
@@ -340,7 +340,7 @@ class ShipmentUpdate(ShipmentPayloadBase):
             return None
         status = value.strip().upper() if value else ""
         if status not in SHIPMENT_STATUS_VALUES:
-            raise ValueError("status must be one of the allowed shipment states")
+            raise ValueError("Elige un estado válido para la encomienda.")
         return status
 
 
@@ -375,7 +375,7 @@ class ConfirmPreRegistrationRequest(BaseModel):
             return None
         if normalized not in BASE_ORIENTATION_VALUES:
             raise ValueError(
-                "orientacion_base must be LARGO_ANCHO, LARGO_ALTO or ANCHO_ALTO"
+                "Elige una de las tres caras del paquete como base."
             )
         return normalized
 
@@ -389,7 +389,7 @@ class ShipmentCancelRequest(BaseModel):
     @classmethod
     def reason_is_required(cls, value: str) -> str:
         if not value or not value.strip():
-            raise ValueError("motivo is required")
+            raise ValueError("Indica el motivo de la anulación.")
         return value.strip()
 
 
@@ -441,11 +441,11 @@ class DeliveryRequest(BaseModel):
     def receiver_document_is_required(cls, value: str) -> str:
         document = value.strip() if value else ""
         if not document:
-            raise ValueError("dni_receptor is required")
+            raise ValueError("Ingresa el DNI de quien recibe la encomienda.")
         if not document.isdigit():
-            raise ValueError("dni_receptor must contain only numbers")
+            raise ValueError("Ingresa solo números en el DNI de quien recibe la encomienda.")
         if len(document) != 8:
-            raise ValueError("dni_receptor must have exactly 8 digits")
+            raise ValueError("El DNI de quien recibe la encomienda debe tener 8 dígitos.")
         return document
 
     @field_validator("security_key", "signature_base64")
@@ -476,9 +476,9 @@ def _validate_document_number(document_type: str | None, document_number: str | 
     if document_type != "DNI":
         return
     if not document_number.isdigit():
-        raise ValueError(f"{field_name} must contain only numbers")
+        raise ValueError(f"Ingresa solo números en el DNI del {field_name}.")
     if len(document_number) != 8:
-        raise ValueError(f"{field_name} must have exactly 8 digits")
+        raise ValueError(f"El DNI del {field_name} debe tener 8 dígitos.")
 
 
 def _normalize_spaces(value: str | None) -> str:

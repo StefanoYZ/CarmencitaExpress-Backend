@@ -76,7 +76,7 @@ def get_user_endpoint(
 ) -> UserResponse:
     user = get_user(db, user_id)
     if user is None or not _user_is_in_context(user, current_user):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos al usuario. Revisa la cuenta.")
     return user
 
 
@@ -93,7 +93,7 @@ def update_user_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if user is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos al usuario. Revisa la cuenta.")
     return user
 
 
@@ -108,11 +108,11 @@ def update_user_status_endpoint(
     if current_user.id == user_id and not payload.is_active:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No puedes desactivar la cuenta de tu sesion actual.",
+            detail="No puedes desactivar tu propia cuenta.",
         )
     user = set_user_active(db, user_id, payload.is_active)
     if user is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos al usuario. Revisa la cuenta.")
     return user
 
 
@@ -138,7 +138,7 @@ def assign_role_to_user_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if user is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos al usuario. Revisa la cuenta.")
     return user
 
 
@@ -164,7 +164,7 @@ def remove_role_from_user_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if user is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos al usuario. Revisa la cuenta.")
     return user
 
 
@@ -176,7 +176,7 @@ def get_user_roles_endpoint(
 ) -> list[RoleResponse]:
     roles = get_user_roles(db, user_id)
     if roles is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos al usuario. Revisa la cuenta.")
     return roles
 
 
@@ -208,7 +208,7 @@ def get_role_endpoint(
 ) -> RoleResponse:
     role = get_role(db, role_id)
     if role is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos el rol. Actualiza la lista.")
     return role
 
 
@@ -224,7 +224,7 @@ def update_role_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if role is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos el rol. Actualiza la lista.")
     return role
 
 
@@ -236,7 +236,7 @@ def disable_role_endpoint(
 ) -> RoleResponse:
     role = disable_role(db, role_id)
     if role is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos el rol. Actualiza la lista.")
     return role
 
 
@@ -254,7 +254,7 @@ def assign_permission_to_role_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if role is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos el rol. Actualiza la lista.")
     return role
 
 
@@ -272,7 +272,7 @@ def remove_permission_from_role_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if role is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos el rol. Actualiza la lista.")
     return role
 
 
@@ -284,7 +284,7 @@ def get_role_permissions_endpoint(
 ) -> list[PermissionResponse]:
     permissions = get_role_permissions(db, role_id)
     if permissions is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos el rol. Actualiza la lista.")
     return permissions
 
 
@@ -304,7 +304,7 @@ def get_permission_endpoint(
 ) -> PermissionResponse:
     permission = get_permission(db, permission_id)
     if permission is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Permission not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos el permiso. Actualiza la lista.")
     return permission
 
 
@@ -332,5 +332,5 @@ def update_permission_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if permission is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Permission not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos el permiso. Actualiza la lista.")
     return permission

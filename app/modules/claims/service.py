@@ -116,7 +116,7 @@ def create_public_claim(db: Session, payload: PublicClaimCreate) -> PublicClaimC
     )
     db.add(claim)
     db.flush()
-    _add_claim_event(db, claim, "RECIBIDO", "Hemos recibido tu solicitud.", visible=True)
+    _add_claim_event(db, claim, "RECIBIDO", "Recibimos tu solicitud.", visible=True)
     db.commit()
     db.refresh(claim)
     return PublicClaimCreateResponse(
@@ -304,7 +304,7 @@ def add_claim_event(db: Session, claim: Claim, payload: ClaimEventCreate, curren
         privileged_statuses = {"NO_PROCEDE", "CERRADO"}
         forbidden_statuses = {"RESUELTO", "PAGO_POR_VERIFICAR", "PROPUESTA_ENVIADA"}
         if payload.to_status in forbidden_statuses:
-            raise ValueError("Este estado solo se aplica mediante el flujo de resolución y verificación")
+            raise ValueError("Registra la solución o verifica el pago para cambiar a este estado.")
         if payload.to_status in privileged_statuses and not active_roles.intersection({"ADMIN_GENERAL", "AGENCY_ADMIN", "DEVELOPER"}):
             raise ValueError("Solo el administrador de agencia puede cerrar o descartar un caso")
         if payload.to_status not in CLAIM_STATUSES:
@@ -347,7 +347,7 @@ def save_claim_resolution(db: Session, claim: Claim, payload: ClaimResolutionCre
         if proof is None:
             raise ValueError("Adjunta el comprobante de pago de este reclamo")
         claim.status = "PAGO_POR_VERIFICAR"
-        note = "Se registró una solución monetaria; el pago está pendiente de verificación."
+        note = "La agencia registró una solución monetaria. Falta verificar el pago."
         event_type = "PAGO_POR_VERIFICAR"
     else:
         claim.status = "RESUELTO"
@@ -373,7 +373,7 @@ def verify_claim_payment(db: Session, claim: Claim, current_user: InternalUser, 
         claim.payment_verified_at = datetime.now(timezone.utc)
         claim.resolved_at = claim.payment_verified_at
         event_type = "PAGO_VERIFICADO"
-        public_note = "El pago de la solución fue verificado y el reclamo está resuelto."
+        public_note = "La agencia verificó el pago y resolvió tu reclamo."
     else:
         claim.status = "INVESTIGANDO"
         event_type = "PAGO_OBSERVADO"

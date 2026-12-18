@@ -57,15 +57,13 @@ def _fallback_response(mensaje: str, contexto: dict | None, datos_sistema: dict 
     if respuesta_kb:
         return respuesta_kb
 
-    # Respuestas genéricas de respaldo. NO afirman precios, horarios, sedes ni
-    # tarifas concretas: piden los datos o derivan a la secretaría.
+    # Respuestas de respaldo cuando no hay una respuesta en la base de conocimiento.
     responses = {
         "cotizacion": (
-            "Para cotizar tu envío necesito: sede de destino, descripción del contenido, peso, "
-            "dimensiones del paquete y nivel de fragilidad. Comencemos con la **sede de destino**."
+            "Para cotizar tu envío, dime cuál es la **sede de destino**."
         ),
         "tracking": (
-            "¿Me podrías brindar tu **código de seguimiento**? Por ejemplo: **V000000027**. "
+            "Escribe tu **código de seguimiento**. Por ejemplo: **V000000027**. "
             "Si no lo tienes, puedo buscar tus últimos envíos con tu **DNI**."
         ),
         "horarios": (
@@ -73,32 +71,26 @@ def _fallback_response(mensaje: str, contexto: dict | None, datos_sistema: dict 
         ),
         "sedes": (
             "Nuestra sede principal está en Av. América Sur 257, Trujillo 13006. "
-            "También operamos sedes de destino en la ruta Trujillo–Angasmarca."
+            "Transportamos encomiendas en la ruta Trujillo–Angasmarca."
         ),
         "metodos_pago": (
-            "Si, aceptamos **Yape**, **tarjeta** y **efectivo/pago en agencia**."
+            "Puedes pagar con **Yape**, con **tarjeta** o en **efectivo** en la agencia."
         ),
         "recojo_externo": (
-            "Para solicitar un recojo externo primero necesito cotizar la encomienda. "
-            "Indícame la **agencia o dirección de recojo**, contenido, peso, dimensiones y fragilidad."
+            "¿En qué **agencia o dirección de Trujillo** debemos recoger tu paquete?"
         ),
         "pre_registro": (
-            "Te ayudo a pre-registrar tu envío. Necesito: nombre y DNI del remitente y destinatario, "
-            "destino, descripción del contenido y dimensiones aproximadas del paquete."
+            "Para pre-registrar tu envío, primero revisa el aviso de privacidad."
         ),
         "contenido_permitido": (
-            "Transportamos paquetes y documentos en general. Para contenidos especiales como alimentos "
-            "perecibles, medicamentos o artículos frágiles, por favor consulta con la secretaría "
-            "para confirmar los requisitos específicos."
+            "Transportamos paquetes y documentos. Si envías alimentos perecibles, medicamentos "
+            "o artículos frágiles, consulta los requisitos con la agencia."
         ),
         "documentacion": (
-            "Para envíos estándar normalmente solo necesitas tu DNI. Para contenidos especiales puede "
-            "requerirse documentación adicional. Consulta con la secretaría para tu caso específico."
+            "Lleva tu DNI y los datos del destinatario. Consulta con la agencia si el contenido requiere otros documentos."
         ),
         "consulta_general": (
-            "Hola, soy CarmiBot, el asistente de Carmencita Express. "
-            "Puedo ayudarte con cotizaciones, tracking, horarios, sedes y más. "
-            "¿En qué te puedo ayudar?"
+            "¿Quieres cotizar un envío, rastrear una encomienda o consultar una sede?"
         ),
     }
     return responses.get(intencion, responses["consulta_general"])

@@ -75,7 +75,7 @@ def test_public_claim_validates_shipment_party_and_returns_safe_status(
             "event_type": "RECIBIDO",
             "from_status": None,
             "to_status": None,
-            "note": "Hemos recibido tu solicitud.",
+            "note": "Recibimos tu solicitud.",
             "created_at": public_status["events"][0]["created_at"],
         }],
     }
@@ -181,7 +181,7 @@ def test_monetary_claim_requires_image_and_admin_verification(
     resolved_public_status = api_client.post("/api/v1/reclamos/consulta", json={"case_code": created.json()["case_code"]})
     assert resolved_public_status.status_code == 200, resolved_public_status.text
     assert resolved_public_status.json()[0]["resolution_text"] == "Se realizó el abono al cliente."
-    assert any(event["note"] == "El pago de la solución fue verificado y el reclamo está resuelto."
+    assert any(event["note"] == "La agencia verificó el pago y resolvió tu reclamo."
                for event in resolved_public_status.json()[0]["events"])
 
 

@@ -152,11 +152,11 @@ def build_receipt_payload(
 
 def issue_receipt_from_shipment(db: Session, shipment_id: int, confirm_payment: bool = True) -> ReceiptResponse:
     if not confirm_payment:
-        raise ValueError("Payment must be confirmed before issuing the receipt")
+        raise ValueError("Confirma el pago antes de emitir la boleta.")
 
     shipment = get_shipment(db, shipment_id)
     if shipment is None:
-        raise LookupError("Shipment not found")
+        raise LookupError("No encontramos la encomienda. Revisa el código.")
     _validate_shipment_can_emit_receipt(shipment)
 
     quote = calculate_quote_for_shipment(shipment)
@@ -185,7 +185,7 @@ def issue_receipt_from_shipment(db: Session, shipment_id: int, confirm_payment: 
             normalized = _merge_cdr_status(normalized, status_response)
         if not normalized["cdr"] or normalized["cdr_code"] is None:
             raise LycetClientError(
-                "Lycet no devolvio un CDR valido durante la emision ni en la consulta posterior"
+                "No recibimos una constancia válida de Lycet. Revisa el estado de la boleta."
             )
 
         receipt = repository.create_receipt(
@@ -216,7 +216,7 @@ def issue_receipt_from_shipment(db: Session, shipment_id: int, confirm_payment: 
             message=result.get("mensaje", "Boleta enviada a Lycet beta."),
         )
 
-    raise SunatEmissionBlockedError("No se pudo determinar el flujo de emision")
+    raise SunatEmissionBlockedError("No pudimos identificar el modo de emisión. Consulta al administrador.")
 
 
 def generate_beta_pdf_from_shipment(db: Session, shipment_id: int, confirm_payment: bool = True) -> tuple[str, bytes]:
@@ -226,7 +226,7 @@ def generate_beta_pdf_from_shipment(db: Session, shipment_id: int, confirm_payme
         issue_receipt_from_shipment(db, shipment_id, confirm_payment)
         receipt = repository.get_receipt_by_shipment(db, shipment_id)
     if receipt is None:
-        raise LycetClientError("Lycet no genero un comprobante persistible")
+        raise LycetClientError("No pudimos guardar el comprobante de Lycet. Consulta al administrador.")
 
     pdf_bytes = generate_electronic_receipt_pdf(receipt, shipment)
     filename = f"boleta_{receipt.series}_{receipt.number}.pdf"
@@ -240,7 +240,7 @@ def generate_beta_xml_from_shipment(db: Session, shipment_id: int, confirm_payme
         issue_receipt_from_shipment(db, shipment_id, confirm_payment)
         receipt = repository.get_receipt_by_shipment(db, shipment_id)
     if receipt is None or not receipt.signed_xml:
-        raise LycetClientError("Lycet no devolvio el XML firmado del comprobante")
+        raise LycetClientError("No recibimos el XML firmado de Lycet. Consulta al administrador.")
     return {
         "success": True,
         "ambiente": "beta",
@@ -261,14 +261,14 @@ def _build_beta_payload_from_shipment(
     confirm_payment: bool,
 ) -> tuple[Shipment, QuoteResponse, dict[str, Any]]:
     if settings.sunat_env != "beta":
-        raise SunatEmissionBlockedError("This endpoint only works when SUNAT_ENV=beta")
+        raise SunatEmissionBlockedError("Esta opción requiere el entorno de pruebas de SUNAT. Consulta al administrador.")
 
     if not confirm_payment:
-        raise ValueError("Payment must be confirmed before generating the beta document")
+        raise ValueError("Confirma el pago antes de generar el documento de prueba.")
 
     shipment = get_shipment(db, shipment_id)
     if shipment is None:
-        raise LookupError("Shipment not found")
+        raise LookupError("No encontramos la encomienda. Revisa el código.")
     _validate_shipment_can_emit_receipt(shipment)
 
     quote = calculate_quote_for_shipment(shipment)
@@ -312,7 +312,6 @@ def _issue_mock_receipt(
     return _receipt_response(
         receipt,
         shipment.shipment_code,
-        message="Boleta generada correctamente.",
     )
 
 
@@ -396,7 +395,7 @@ def _receipt_response(
     receipt: ElectronicReceipt,
     shipment_code: str,
     *,
-    message: str = "Boleta electronica disponible.",
+    message: str = "Boleta electrónica disponible.",
 ) -> ReceiptResponse:
     return ReceiptResponse(
         success=receipt.status in {"ACEPTADO", "ACEPTADO_MOCK"},
@@ -410,7 +409,7 @@ def _receipt_response(
         subtotal=receipt.subtotal,
         igv=receipt.igv,
         moneda=receipt.currency,
-        mensaje=message,
+        mensaje="Boleta simulada sin valor tributario. No la enviamos a SUNAT." if receipt.environment == "mock" else message,
         hash=receipt.hash,
         pdf_url=f"{settings.api_prefix}/sunat/boletas/{receipt.series}/{receipt.number}/pdf",
         xml=receipt.signed_xml,

@@ -31,7 +31,7 @@ def issue_receipt_endpoint(
     current_user: InternalUser = Depends(require_permission("sunat.emit")),
 ) -> ReceiptResponse:
     if get_scoped_shipment(db, payload.shipment_id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     try:
         receipt = issue_receipt_from_shipment(
             db=db,
@@ -68,7 +68,7 @@ def generate_beta_pdf_endpoint(
     current_user: InternalUser = Depends(require_permission("sunat.emit")),
 ) -> Response:
     if get_scoped_shipment(db, payload.shipment_id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     try:
         filename, pdf_bytes = generate_beta_pdf_from_shipment(
             db=db,
@@ -99,7 +99,7 @@ def generate_beta_xml_endpoint(
     current_user: InternalUser = Depends(require_permission("sunat.read")),
 ) -> dict:
     if get_scoped_shipment(db, payload.shipment_id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     try:
         return generate_beta_xml_from_shipment(
             db=db,
@@ -125,12 +125,12 @@ def download_mock_pdf_endpoint(
 ) -> Response:
     record = get_mock_receipt(serie, numero)
     if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mock receipt not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la boleta de prueba.")
 
     pdf_bytes = generate_mock_receipt_pdf(record)
     shipment = get_shipment_by_code(db, record.shipment_code)
     if shipment is None or get_scoped_shipment(db, shipment.id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     if shipment is not None:
         finish_open_boleta_log_by_shipment(db, encomienda_id=shipment.id)
     filename = f"boleta_mock_{serie}_{numero}.pdf"
@@ -150,12 +150,12 @@ def download_receipt_pdf_endpoint(
 ) -> Response:
     receipt = repository.get_receipt_by_series_number(db, serie, numero)
     if receipt is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Receipt not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la boleta. Revisa el número.")
     shipment = get_shipment(db, receipt.shipment_id)
     if shipment is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     if get_scoped_shipment(db, shipment.id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     pdf_bytes = generate_electronic_receipt_pdf(receipt, shipment)
     finish_open_boleta_log_by_shipment(db, encomienda_id=shipment.id)
     filename = f"boleta_{receipt.series}_{receipt.number}.pdf"

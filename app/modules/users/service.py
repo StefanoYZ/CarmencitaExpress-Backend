@@ -129,7 +129,7 @@ def assign_role_to_user(db: Session, user_id: int, role_id: int) -> UserResponse
         return None
     role = repository.get_role_by_id(db, role_id)
     if role is None:
-        raise LookupError("Role not found")
+        raise LookupError("No encontramos el rol. Actualiza la lista.")
     if not role.is_active:
         raise ValueError("No se puede asignar un rol inactivo")
     if role.name in {"AGENCY_ADMIN", "SECRETARIA", "ESTIBA"}:
@@ -146,7 +146,7 @@ def remove_role_from_user(db: Session, user_id: int, role_id: int) -> UserRespon
         return None
     role = repository.get_role_by_id(db, role_id)
     if role is None:
-        raise LookupError("Role not found")
+        raise LookupError("No encontramos el rol. Actualiza la lista.")
     if not any(existing_role.id == role.id for existing_role in user.roles):
         raise ValueError("El usuario no tiene asignado ese rol")
     updated_user = repository.remove_role_from_user(db, user, role)
@@ -166,7 +166,7 @@ def assign_permission_to_role(db: Session, role_id: int, permission_id: int) -> 
         return None
     permission = repository.get_permission_by_id(db, permission_id)
     if permission is None:
-        raise LookupError("Permission not found")
+        raise LookupError("No encontramos el permiso. Actualiza la lista.")
     if any(existing_permission.id == permission.id for existing_permission in role.permissions):
         raise ValueError("El rol ya tiene asignado ese permiso")
     updated_role = repository.assign_permission_to_role(db, role, permission)
@@ -179,7 +179,7 @@ def remove_permission_from_role(db: Session, role_id: int, permission_id: int) -
         return None
     permission = repository.get_permission_by_id(db, permission_id)
     if permission is None:
-        raise LookupError("Permission not found")
+        raise LookupError("No encontramos el permiso. Actualiza la lista.")
     if not any(existing_permission.id == permission.id for existing_permission in role.permissions):
         raise ValueError("El rol no tiene asignado ese permiso")
     updated_role = repository.remove_permission_from_role(db, role, permission)
@@ -339,14 +339,14 @@ def _migrate_legacy_administrator_role(db: Session) -> None:
 
 def _ensure_username_available(db: Session, username: str) -> None:
     if repository.get_user_by_username(db, username) is not None:
-        raise ValueError("username already exists")
+        raise ValueError("Ese nombre de usuario ya existe. Elige otro.")
 
 
 def _ensure_role_name_available(db: Session, name: str) -> None:
     if repository.get_role_by_name(db, name) is not None:
-        raise ValueError("role name already exists")
+        raise ValueError("Ya existe un rol con ese nombre. Elige otro.")
 
 
 def _ensure_permission_code_available(db: Session, code: str) -> None:
     if repository.get_permission_by_code(db, code) is not None:
-        raise ValueError("permission code already exists")
+        raise ValueError("Ya existe un permiso con ese código. Elige otro.")

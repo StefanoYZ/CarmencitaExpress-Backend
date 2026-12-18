@@ -20,7 +20,7 @@ from app.modules.sunat.model import ElectronicReceipt
 
 
 REPORT_HEADERS = [
-    "Codigo",
+    "Código",
     "Remitente",
     "Destinatario",
     "Peso (kg)",

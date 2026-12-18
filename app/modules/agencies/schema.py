@@ -40,7 +40,7 @@ class AgencyUpdate(BaseModel):
     @classmethod
     def destination_cannot_be_null(cls, value: int | None) -> int | None:
         if value is None:
-            raise ValueError("destination_id cannot be null")
+            raise ValueError("Elige una parada de la ruta.")
         return value
 
     @field_validator("address", "phone")
@@ -65,7 +65,7 @@ class AgencyUserCreate(BaseModel):
     def normalize_username(cls, value: str) -> str:
         normalized = value.strip().lower()
         if not normalized:
-            raise ValueError("username is required")
+            raise ValueError("Ingresa el nombre de usuario.")
         return normalized
 
     @field_validator("full_name")
@@ -73,14 +73,14 @@ class AgencyUserCreate(BaseModel):
     def normalize_full_name(cls, value: str) -> str:
         normalized = " ".join(value.strip().split())
         if not normalized:
-            raise ValueError("full_name is required")
+            raise ValueError("Ingresa el nombre completo.")
         return normalized
 
     @field_validator("password")
     @classmethod
     def validate_password(cls, value: str) -> str:
         if len(value.strip()) < 6:
-            raise ValueError("password must contain at least 6 characters")
+            raise ValueError("Usa al menos 6 caracteres en la contraseña.")
         return value
 
     @field_validator("role")
@@ -88,7 +88,7 @@ class AgencyUserCreate(BaseModel):
     def validate_operational_role(cls, value: str) -> str:
         normalized = value.strip().upper()
         if normalized not in {"SECRETARIA", "ESTIBA"}:
-            raise ValueError("Solo se permiten los roles SECRETARIA y ESTIBA")
+            raise ValueError("Elige el rol de secretaría o estiba.")
         return normalized
 
 
@@ -114,9 +114,9 @@ class AgencyAdminAssignment(BaseModel):
     def require_existing_user_or_new_credentials(self):
         has_new_user = any(value is not None for value in (self.username, self.password, self.full_name))
         if self.user_id is not None and has_new_user:
-            raise ValueError("Use user_id o los datos de un nuevo usuario, no ambos")
+            raise ValueError("Elige una cuenta existente o crea una nueva.")
         if self.user_id is None and not all((self.username, self.password, self.full_name)):
-            raise ValueError("Debe indicar user_id o username, password y full_name")
+            raise ValueError("Elige una cuenta o ingresa el usuario, la contraseña y el nombre completo.")
         return self
 
 

@@ -1,11 +1,11 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+@AGENTS.md
 
 ## Repositories
 
 This project is split across two repos:
-- **Backend** (`CarmencitaExpress/`) — FastAPI + PostgreSQL
+- **Backend** (`CarmencitaExpress-Backend/`): FastAPI and PostgreSQL
 - **Frontend** (`Front-Carmencita/frontend/`) — React 18 + Vite + Tailwind CSS
 
 ---
@@ -15,14 +15,14 @@ This project is split across two repos:
 ### Run commands
 
 ```bash
-# Start dev server (from CarmencitaExpress/)
+# Start the API from the backend repository root
 uvicorn app.main:app --reload
 
 # Run all tests
 pytest
 
 # Run a single test file
-pytest tests/path/to/test_file.py
+pytest app/tests/test_public_documents.py
 
 # Run with coverage
 pytest --cov=app
@@ -39,11 +39,11 @@ API docs available at `http://127.0.0.1:8000/docs` when running.
 - `app/core/security.py` — JWT HS256 encode/decode, PBKDF2-SHA256 password hashing
 - `app/core/business_time.py` — `business_now()` returns current time in `America/Lima`
 
-All API routes are prefixed with `/api/v1`.
+Use `/api/v1` for module routes. The service exposes `/`, `/health` and `/ready` at the root.
 
 ### Module pattern
 
-Every domain module lives in `app/modules/<name>/` with these files:
+Look in `app/modules/<name>/` for these files, where applicable:
 - `model.py` — SQLAlchemy ORM model (adds to `Base.metadata`)
 - `schema.py` — Pydantic v2 schemas for request/response
 - `service.py` — Business logic, calls repository
@@ -52,7 +52,7 @@ Every domain module lives in `app/modules/<name>/` with these files:
 
 ### Database
 
-- **No Alembic.** Tables are created/updated on startup via:
+- With `AUTO_CREATE_SCHEMA=true`, the API runs these steps at startup. On Cloud Run, run `python -m app.db_bootstrap` before starting the service:
   1. `Base.metadata.create_all()` — creates missing tables
   2. `sync_development_schema()` — adds missing columns to existing tables using raw `ALTER TABLE`
 - **Never add Alembic migrations.** Follow the existing pattern instead.
@@ -61,14 +61,14 @@ Every domain module lives in `app/modules/<name>/` with these files:
 
 ### Auth & roles
 
-Three built-in roles: `ADMINISTRADOR`, `SECRETARIA`, `ESTIBA`.
+Built-in roles: `ADMIN_GENERAL`, `AGENCY_ADMIN`, `SECRETARIA`, `ESTIBA`, `DEVELOPER`.
 
-Authorization is permission-based, not role-based in code:
+Check the role, permission and agency scope for each operation:
 - `require_permission("encomiendas.write")` — checks the decoded JWT user's permission codes
 - `require_role("SECRETARIA")` — role check (use sparingly; prefer permissions)
-- ADMINISTRADOR bypasses all permission checks in `hasAnyPermission` on the frontend
+- `hasAnyPermission` grants `ADMIN_GENERAL` access to permission checks on the frontend. Strict role guards still apply.
 
-Public endpoints (no auth): `GET /`, `GET /health`, `POST /api/v1/auth/login`, `POST /api/v1/encomiendas/pre-registro`, `GET /api/v1/encomiendas/codigo/{codigo}`, `GET /api/v1/reniec/{dni}`
+For public registration, read `GET /api/v1/encomiendas/aviso-privacidad` first. Include the accepted version in the request. Paid registrations and document downloads require `X-Document-Token`. To confirm a pre-registration, also send `X-Registration-Token`.
 
 ### Business logic
 
@@ -79,9 +79,9 @@ fragility_surcharge: BAJA=0, MEDIA=5, ALTA=10
 price_with_igv = price × 1.18
 ```
 
-**Package state machine:** `PRE_REGISTRADA → REGISTRADA → PAGO_CONFIRMADO → EN_TRANSITO → ENTREGADA` (also `ANULADA`)
+**Shipments:** See `app/modules/shipments/constants.py` for status codes. Keep pre-registration, payment confirmation and document access separate. Use Worst Fit for load planning.
 
-**SUNAT environments:** `SUNAT_ENV=mock|beta|production` in `.env` controls whether boleta emission hits a real API.
+**Receipts:** `issue_receipt_from_shipment` reuses an existing receipt. For new receipts it calls Lycet only when the integration is enabled and `SUNAT_ENV=beta`. Otherwise it generates a local mock. Keep the environment visible in summaries and PDFs.
 
 ### Key env vars (see `.env.example`)
 
@@ -96,7 +96,7 @@ MERCADOPAGO_ACCESS_TOKEN
 
 ### Measurement logs module
 
-`app/modules/measurement_logs/` records two types of performance logs:
+See `app/modules/measurement_logs/` for performance logs, including:
 - `logs_emision_boleta` — timing for boleta emission; FK to `encomiendas` and `boletas_electronicas`
 - `logs_servicio_transporte` — timing for registro/carga/entrega phases; FK to `encomiendas`
 
@@ -120,7 +120,7 @@ npm run test:e2e   # Playwright
 
 - `src/main.jsx` — React root, wraps in `<AuthProvider>` + `<BrowserRouter>`
 - `src/routes/AppRoutes.jsx` — all route definitions; uses `ProtectedRoute` with role/permission guards
-- `src/auth/` — `AuthContext.jsx` (JWT state), `accessControl.js` (role/permission helpers)
+- `src/context/AuthContext.jsx` holds JWT state. `src/auth/accessControl.js` defines role and permission helpers.
 - `src/services/apiClient.js` — Axios instance; injects `Authorization: Bearer <token>`; dispatches `carmencita:auth-expired` custom event on 401
 - `src/services/` — one file per domain (`encomiendasService.js`, `sunatService.js`, etc.)
 
@@ -131,7 +131,9 @@ API base URL is read from `VITE_API_BASE_URL` env var (defaults to `/api/v1`).
 | Route | Component | Role required |
 |---|---|---|
 | `/secretaria` | `SecretariaDashboard` | SECRETARIA |
-| `/admin/*` | Admin pages | ADMINISTRADOR |
+| `/admin/agencias` | `Agencias` | ADMIN_GENERAL |
+| `/admin/agencias/mia` | `MyAgencyRedirect` | AGENCY_ADMIN |
+| `/admin/developer` | `DeveloperView` | DEVELOPER |
 | `/admin/optimizacion-carga` | `OptimizacionCarga` | ESTIBA |
 | `/registrar-envio`, `/cotizar`, `/tracking` | Public pages | none |
 

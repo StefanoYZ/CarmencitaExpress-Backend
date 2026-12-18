@@ -16,5 +16,5 @@ def login_endpoint(payload: LoginRequest, db: Session = Depends(get_db)) -> Toke
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     if token is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Revisa tu usuario y contraseña.")
     return token

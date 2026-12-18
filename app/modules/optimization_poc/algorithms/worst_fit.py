@@ -120,7 +120,7 @@ def worst_fit_algorithm(
                 {
                     "id": package.id,
                     "reason_code": "WEIGHT_LIMIT",
-                    "reason": "Excede el peso maximo del camion",
+                    "reason": "El paquete supera la capacidad de peso disponible en el camión.",
                 }
             )
             continue
@@ -200,7 +200,7 @@ def worst_fit_algorithm(
                 {
                     "id": package.id,
                     "reason_code": "NO_FEASIBLE_SPACE",
-                    "reason": "No se encontro un espacio valido segun las restricciones",
+                    "reason": "El paquete no cabe en el espacio disponible con las restricciones actuales.",
                     "rejection_summary": rejection_summary,
                 }
             )

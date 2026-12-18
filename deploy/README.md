@@ -1,10 +1,9 @@
 # Google Cloud deployment
 
-The backend runs as a public Cloud Run service in `southamerica-west1`. Images
-are stored in Artifact Registry and connect to PostgreSQL through the Cloud SQL
-Unix socket. Secret Manager supplies the database, JWT, and initial admin
-passwords. GitHub Actions authenticates with Workload Identity Federation; no
-service-account JSON key is used.
+Deploy the API to Cloud Run in `southamerica-west1`. Store container images in
+Artifact Registry. The API connects to PostgreSQL through the Cloud SQL Unix
+socket and reads credentials from Secret Manager. Configure GitHub Actions
+with Workload Identity Federation instead of a service account key.
 
 ## One-time bootstrap from Windows
 
@@ -17,8 +16,8 @@ Run PowerShell from the repository root:
   -BillingAccount "000000-000000-000000"
 ```
 
-The script installs Google Cloud CLI with `winget` when necessary, opens the
-normal interactive Google login when necessary, enables APIs, and creates:
+Sign in to Google when prompted. The script installs the Google Cloud CLI
+with `winget` if needed, enables the APIs and creates:
 
 - Artifact Registry Docker repository
 - A shared-core, zonal Cloud SQL PostgreSQL 16 instance with 10 GB storage
@@ -29,9 +28,9 @@ normal interactive Google login when necessary, enables APIs, and creates:
 - Firebase resources and the default Hosting site for the frontend
 - An optional billing budget when `-BudgetUsd` is explicitly provided
 
-The script is safe to rerun. Existing resources and enabled secret versions are
-reused. It prints the exact GitHub repository variables required by the
-workflow when complete. Set `CORS_ORIGINS` to the deployed frontend origin.
+You can rerun the script to reuse existing resources and enabled secret versions.
+Copy the variables it prints into the GitHub repository settings.
+Set `CORS_ORIGINS` to the deployed frontend origin.
 
 If `-BillingAccount` is omitted, the script uses the only open billing account.
 Before creating Cloud SQL, it requires confirmation that the remaining
@@ -66,7 +65,7 @@ The web service uses `AUTO_CREATE_SCHEMA=false`; local development defaults it
 to `true`. Deployment keeps `SUNAT_ENV=mock` and performs smoke tests against
 `/health` and `/ready`.
 
-Required GitHub repository variables are printed by `bootstrap-gcp.ps1`:
+Use the values from `bootstrap-gcp.ps1` for these GitHub repository variables:
 
 | Variable | Purpose |
 |---|---|

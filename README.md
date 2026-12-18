@@ -1,26 +1,26 @@
 # CarmencitaExpress Backend
 
-Backend FastAPI para Carmencita Smart System. Este repositorio contiene solo el backend. El frontend vive en una carpeta independiente y se conecta por HTTP usando endpoints REST.
+API de Carmencita Express. La aplicación web consulta los servicios de este repositorio mediante HTTP.
 
-## Stack
+## Tecnologías y servicios
 
 - Python 3.11
 - FastAPI
 - Pydantic / pydantic-settings
 - SQLAlchemy 2 + PostgreSQL
-- Autenticacion JWT (roles y permisos)
-- Lycet/Greenter para integracion SUNAT beta
+- Autenticación con JWT y control de acceso por roles y permisos
+- Lycet/Greenter para la integración con SUNAT beta
 - Mercado Pago / Yape para pagos
 - RENIEC como API externa
-- Docker (Dockerfile en la raiz) para contenerizar el backend
+- Docker (`Dockerfile` en la raíz)
 - Google Cloud Run, Cloud SQL, Artifact Registry y Secret Manager
 
 El despliegue continuo usa GitHub Actions con Workload Identity Federation, sin
 claves JSON de cuentas de servicio.
 
-## Estructura De Modulos
+## Módulos
 
-Los nombres internos de carpetas estan en ingles:
+Busca la lógica de cada servicio en `app/modules`:
 
 - `app/modules/clients`
 - `app/modules/shipments`
@@ -29,16 +29,19 @@ Los nombres internos de carpetas estan en ingles:
 - `app/modules/reniec`
 - `app/modules/payments`
 - `app/modules/yape`
-- `app/modules/optimization`
+- `app/modules/optimization_poc` (estiba con Worst Fit)
+- `app/modules/asistente` (CarmiBot)
+- `app/modules/claims` (reclamos)
+- `app/modules/agencies` (agencias)
 
-Las rutas publicas se mantienen en espanol por compatibilidad con Postman y el frontend:
+La web y Postman usan estas rutas en español:
 
 - `/api/v1/clientes`
 - `/api/v1/encomiendas`
 - `/api/v1/cotizaciones`
 - `/api/v1/sunat`
 
-## Variables De Entorno
+## Variables de entorno
 
 ```env
 APP_NAME=Carmencita Smart System
@@ -60,51 +63,54 @@ MERCADOPAGO_PUBLIC_KEY=your_mercadopago_public_key
 MERCADOPAGO_ACCESS_TOKEN=your_mercadopago_access_token
 ```
 
-No subir al repositorio archivos `.env`, tokens reales, certificados ni credenciales de SUNAT/Lycet.
+Guarda las credenciales en `.env` para el desarrollo local. Excluye del repositorio ese archivo, los certificados y los tokens de acceso.
 
-En Cloud Run no se construye `DATABASE_URL`. Se usan `DB_USER`, `DB_PASSWORD`,
-`DB_NAME` e `INSTANCE_UNIX_SOCKET`, lo que admite contrasenas con caracteres
-reservados sin codificarlas como URL. `DB_PASSWORD`, `SECRET_KEY` y
+En Cloud Run, configura `DB_USER`, `DB_PASSWORD`, `DB_NAME` e `INSTANCE_UNIX_SOCKET`
+en lugar de `DATABASE_URL`. Así puedes usar contraseñas con caracteres reservados
+sin codificarlas como URL. `DB_PASSWORD`, `SECRET_KEY` y
 `DEFAULT_ADMIN_PASSWORD` provienen de Secret Manager.
 
-## Ejecucion Local
+## Ejecución local
 
-Crear la base de datos vacia en PostgreSQL:
+Crea la base de datos en PostgreSQL:
 
 ```sql
 CREATE DATABASE carmencita_db;
 ```
 
-El backend crea automaticamente tablas y semillas en desarrollo porque
-`AUTO_CREATE_SCHEMA` vale `true` por defecto. En Cloud Run vale `false`; el
-workflow ejecuta primero un Job con `python -m app.db_bootstrap`.
+En desarrollo, `AUTO_CREATE_SCHEMA=true` crea las tablas y los datos iniciales
+al arrancar la API. En Cloud Run, el flujo de despliegue ejecuta `python -m app.db_bootstrap`
+antes de iniciar el servicio con `AUTO_CREATE_SCHEMA=false`.
 
 ```powershell
 pip install -r requirements.txt
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Si el puerto `8000` esta ocupado:
+Si el puerto `8000` está ocupado, usa otro y actualiza `VITE_API_BASE_URL` en la web:
 
 ```powershell
 uvicorn app.main:app --host 127.0.0.1 --port 8002
 ```
 
-URLs utiles:
+Comprobaciones locales:
 
-- Health: `GET http://127.0.0.1:8000/health`
-- Readiness de PostgreSQL: `GET http://127.0.0.1:8000/ready`
-- Swagger docs: `http://127.0.0.1:8000/docs`
+- Estado de la API: `GET http://127.0.0.1:8000/health`
+- Conexión a PostgreSQL: `GET http://127.0.0.1:8000/ready`
+- Documentación interactiva: `http://127.0.0.1:8000/docs`
 
-## Despliegue En Google Cloud
+## Despliegue en Google Cloud
 
-El procedimiento completo y el bootstrap idempotente para PowerShell estan en
-[`deploy/README.md`](deploy/README.md). La configuracion predeterminada usa
+Sigue los pasos de PowerShell en [`deploy/README.md`](deploy/README.md). La configuración predeterminada usa
 `southamerica-west1`, escala Cloud Run de cero a una instancia y mantiene SUNAT
-en modo `mock`. Cloud SQL consume credito promocional mientras quede saldo y
+en modo `mock`. Cloud SQL consume crédito promocional mientras quede saldo y
 puede generar cargos al agotarse; revisa el presupuesto antes de crearlo.
 
-## Endpoints Principales
+## Rutas principales
+
+Para iniciar sesión, envía tus credenciales a `POST /api/v1/auth/login`. En las rutas internas, incluye `Authorization: Bearer <access_token>` y usa una cuenta con acceso a la agencia.
+
+En el registro público, consulta el aviso de privacidad antes de enviar los datos. Tras la aceptación, incluye `aviso_privacidad_aceptado: true` y copia `version` en `version_aviso_privacidad`. Para confirmar un pre-registro pagado, envía `X-Registration-Token` y `X-Document-Token`. Para descargar la etiqueta o la boleta pública, usa el segundo token.
 
 General:
 - `GET /health`
@@ -114,9 +120,14 @@ General:
 Clientes:
 - `POST /api/v1/clientes`
 - `GET /api/v1/clientes`
-- `GET /api/v1/clientes/{cliente_id}`
+- `GET /api/v1/clientes/{dni}`
 
 Encomiendas:
+- `GET /api/v1/encomiendas/aviso-privacidad`
+- `POST /api/v1/encomiendas/pre-registro`
+- `POST /api/v1/encomiendas/registro-publico`
+- `POST /api/v1/encomiendas/{id}/confirmar-publico`
+- `POST /api/v1/encomiendas/{id}/documentos/{tipo}/pdf`
 - `POST /api/v1/encomiendas`
 - `GET /api/v1/encomiendas`
 - `GET /api/v1/encomiendas/{encomienda_id}`
@@ -141,32 +152,39 @@ Pagos:
 - `POST /api/v1/payments/process-payment`
 - `POST /api/v1/yape/process-payment`
 
-## Flujo SUNAT Mock
+Cuando desactivas la integración con Mercado Pago, las respuestas de pago simulado incluyen `X-Payment-Simulated: true`. Una aprobación de prueba no representa un cobro. El modo de SUNAT controla los comprobantes por separado.
 
-Usar `SUNAT_ENV=mock`.
+Estiba:
+- `GET /api/v1/optimization/poc/scenario`
+- `POST /api/v1/optimization/poc/worst-fit/run`
 
-1. Registrar encomienda.
-2. Calcular cotizacion.
-3. Emitir boleta mock desde la encomienda.
-4. Descargar PDF mock.
+## Boletas simuladas
 
-Crear encomienda:
+Configura `SUNAT_ENV=mock` y usa una cuenta de prueba con permisos de registro y emisión.
+
+1. Registra una encomienda desde una agencia activa.
+2. Calcula la cotización y confirma el pago de prueba.
+3. Solicita la boleta desde la encomienda y descarga el PDF.
+
+Ejemplo de registro interno con datos ficticios:
 
 ```json
 {
   "remitente_tipo_documento": "DNI",
   "remitente_numero_documento": "12345678",
-  "remitente_nombre": "Juan Perez Lopez",
+  "remitente_nombre": "Juan Pérez López",
   "remitente_direccion": "Trujillo",
-  "remitente_telefono": "999999999",
+  "remitente_telefono": "987654321",
   "destinatario_tipo_documento": "DNI",
   "destinatario_numero_documento": "87654321",
-  "destinatario_nombre": "Maria Lopez",
+  "destinatario_nombre": "María López",
   "destinatario_direccion": "Angasmarca",
   "destinatario_telefono": "988888888",
   "origen": "Trujillo",
   "destino": "Angasmarca",
-  "descripcion": "Caja mediana con documentos",
+  "descripcion": "Caja con ropa",
+  "tipo_contenido": "ROPA",
+  "orientacion_base": "LARGO_ANCHO",
   "peso_kg": 3.5,
   "largo_cm": 40,
   "ancho_cm": 30,
@@ -175,7 +193,7 @@ Crear encomienda:
 }
 ```
 
-Calcular cotizacion:
+Para cotizar, reemplaza `1` por el identificador de la encomienda:
 
 ```json
 {
@@ -183,7 +201,7 @@ Calcular cotizacion:
 }
 ```
 
-Emitir boleta mock:
+Para emitir la boleta simulada, usa el mismo identificador:
 
 ```json
 {
@@ -192,13 +210,13 @@ Emitir boleta mock:
 }
 ```
 
-Las boletas mock no tienen valor tributario. No llaman a SUNAT ni a Lycet.
+En modo `mock`, la API genera boletas locales sin valor tributario y no contacta con SUNAT ni con Lycet. Usa el campo `pdf_url` de la respuesta para descargar el PDF con el permiso `sunat.download_pdf`.
 
-## Flujo SUNAT Beta
+## Pruebas con SUNAT beta
 
-Usar `SUNAT_ENV=beta` y levantar Lycet localmente en `http://localhost:8001`.
+Configura `SUNAT_ENV=beta`, activa la integración con Lycet en **Desarrollo** e inicia Lycet en `http://localhost:8001`. Usa una encomienda nueva: si ya tiene boleta, la API devuelve el comprobante anterior.
 
-FastAPI recibe solo datos de negocio (`encomienda_id`), construye internamente el payload tributario completo y llama a Lycet usando token por query param.
+Envía el identificador de la encomienda. La API prepara los datos tributarios y añade el token al consultar Lycet.
 
 Endpoints beta:
 
@@ -208,7 +226,7 @@ POST /api/v1/sunat/boletas/beta/xml-desde-encomienda
 POST /api/v1/sunat/boletas/emitir-desde-encomienda
 ```
 
-Body:
+Cuerpo de la solicitud:
 
 ```json
 {
@@ -217,7 +235,7 @@ Body:
 }
 ```
 
-Endpoints Lycet usados internamente:
+Rutas internas de Lycet con un token de ejemplo:
 
 ```text
 POST http://localhost:8001/api/v1/invoice/pdf?token=123456
@@ -225,4 +243,4 @@ POST http://localhost:8001/api/v1/invoice/xml?token=123456
 POST http://localhost:8001/api/v1/invoice/send?token=123456
 ```
 
-La aceptacion beta de SUNAT puede aparecer como `cdrResponse.code = "0"`. Beta no equivale a emision tributaria de produccion.
+El código `cdrResponse.code = "0"` puede indicar que SUNAT aceptó la prueba. El comprobante beta no tiene valor tributario.

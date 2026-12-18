@@ -16,6 +16,7 @@ def test_public_yape_documents(api_client, db_session, valid_shipment_payload):
     pay = api_client.post("/api/v1/yape/process-payment", json={
         "amount": 43.05, "phone_number": "111111111", "otp": "123456",
     })
+    assert pay.headers["X-Payment-Simulated"] == "true"
     headers = {"X-Document-Token": pay.json()["document_token"]}
     created = api_client.post(f"{url}/registro-publico", json=valid_shipment_payload, headers=headers)
     assert created.status_code == 201
@@ -41,6 +42,7 @@ def test_public_card_preregistration(api_client, valid_shipment_payload):
     payment = "/api/v1/payments/process-payment"
     assert "document_token" not in api_client.post(payment, json=payload).json()
     pay = api_client.post(payment, json={**payload, "cardholder_name": "APRO"})
+    assert pay.headers["X-Payment-Simulated"] == "true"
     headers = {"X-Document-Token": pay.json()["document_token"]}
     assert api_client.post(f"{path}/confirmar-publico", headers=headers).status_code == 403
     headers["X-Registration-Token"] = pre["registration_token"]

@@ -486,7 +486,7 @@ def _handle_tracking_response(db: Session, mensaje: str) -> str:
             "Si no lo tienes, envíame tu **DNI de 8 dígitos** y puedo buscar tus últimos 5 envíos."
         )
 
-    return "¿Me podrías brindar tu **código de seguimiento**? Por ejemplo: **V000000027**."
+    return "Escribe tu **código de seguimiento**. Por ejemplo: **V000000027**."
 
 
 _INFO_TOPIC_KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -519,31 +519,26 @@ def _respuesta_info_combinada(topicos: list[str]) -> str:
 
 def _respuesta_orientacion_base() -> str:
     return (
-        "La **cara que eliges** es la que irá apoyada hacia abajo durante el viaje, es decir, "
-        "sobre qué lado se transportará el paquete.\n\n"
-        "Por ejemplo, una **refrigeradora** debe viajar **parada**: su base es la cara de abajo "
-        "(la más pequeña), no una lateral. Si eligieras una cara lateral, viajaría acostada y "
-        "podría dañarse.\n\n"
-        "En resumen: elige la cara sobre la que el paquete queda **estable y seguro** para su traslado."
+        "Elige como **base** la cara que debe quedar abajo durante el viaje. "
+        "Por ejemplo, una refrigeradora debe viajar de pie, apoyada sobre su base."
     )
 
 
 def _respuesta_horarios() -> str:
     return (
-        "Atendemos de **7:30 a. m. a 6:00 p. m.** en la sede principal de Trujillo. "
-        "Para consultas puntuales sobre recepción, recojo o seguimiento, puedes comunicarte con la agencia."
+        "Atendemos de **7:30 a. m. a 6:00 p. m.** en la sede principal de Trujillo."
     )
 
 
 def _respuesta_sedes() -> str:
     return (
         "La sede principal está en **Av. América Sur 257, Trujillo 13006**. "
-        "Para envíos trabajamos con sedes de destino en la ruta Trujillo–Angasmarca."
+        "Transportamos encomiendas en la ruta Trujillo–Angasmarca."
     )
 
 
 def _respuesta_metodos_pago() -> str:
-    return "Si, aceptamos **Yape**, **tarjeta** y **efectivo/pago en agencia**."
+    return "Puedes pagar con **Yape**, con **tarjeta** o en **efectivo** en la agencia."
 
 
 # ── Validación de coherencia del paquete ──────────────────────────────────────
@@ -725,8 +720,8 @@ _STATIC_KNOWLEDGE_BASE = [
     },
     {
         "categoria": "metodos_pago",
-        "pregunta_base": "Metodos de pago aceptados",
-        "respuesta": "Si, aceptamos Yape, tarjeta y efectivo/pago en agencia.",
+        "pregunta_base": "Métodos de pago aceptados",
+        "respuesta": "Puedes pagar con Yape, con tarjeta o en efectivo en la agencia.",
     },
     {
         "categoria": "tracking",

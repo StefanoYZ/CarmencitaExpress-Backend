@@ -228,7 +228,7 @@ def _coerce_value(column, raw_value):
         return python_type(raw_value)
     except (TypeError, ValueError) as exc:
         raise DeveloperViewError(
-            f"Valor invalido para '{column.name}': se esperaba {python_type.__name__}"
+            f"Usa un valor de tipo {python_type.__name__} en la columna «{column.name}»."
         ) from exc
 
 
@@ -343,12 +343,9 @@ def _friendly_integrity_error(exc: IntegrityError) -> str:
     message = str(exc.orig) if exc.orig else str(exc)
     lowered = message.lower()
     if "foreign key" in lowered or "violates foreign key constraint" in lowered:
-        return (
-            "No se puede completar la operacion: otra tabla depende de este registro "
-            "(restriccion de clave foranea)."
-        )
+        return "Otra tabla usa este registro. Revisa las filas relacionadas antes de modificarlo."
     if "unique" in lowered or "duplicate" in lowered:
-        return "Ya existe un registro con ese valor unico."
+        return "Ese valor ya existe. Usa otro."
     if "not null" in lowered or "null value" in lowered:
         return "Falta un valor obligatorio."
-    return "No se pudo completar la operacion por una restriccion de la base de datos."
+    return "No pudimos guardar los cambios. Revisa los valores y las relaciones con otras tablas."

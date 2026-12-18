@@ -10,7 +10,7 @@ API_TOKEN = os.getenv("RENIEC_API_TOKEN")
 
 def consultar_api_reniec(dni: str):
     if not API_URL or not API_TOKEN:
-        return {"error": "Configuración de API no encontrada"}
+        return {"error": "La consulta de DNI no está disponible. Contacta al administrador."}
 
     try:
         headers = {
@@ -26,16 +26,16 @@ def consultar_api_reniec(dni: str):
         try:
             data = response.json()
         except Exception:
-            return {"error": "Respuesta inválida de API externa"}
+            return {"error": "No pudimos leer los datos de RENIEC. Inténtalo más tarde."}
 
         if response.status_code != 200:
             return {
-                "error": data.get("message", "Error en API externa"),
+                "error": data.get("message", "No pudimos consultar RENIEC. Inténtalo más tarde."),
                 "status_code": response.status_code
             }
 
         if not data.get("success") or not data.get("data"):
-            return {"error": data.get("message", "No se encontró información")}
+            return {"error": data.get("message", "No encontramos datos para ese DNI. Revisa el número.")}
 
         persona = data.get("data", {})
 
@@ -47,10 +47,10 @@ def consultar_api_reniec(dni: str):
         }
 
     except requests.exceptions.Timeout:
-        return {"error": "Tiempo de espera agotado"}
+        return {"error": "RENIEC tardó en responder. Inténtalo más tarde."}
 
     except requests.exceptions.RequestException as e:
-        return {"error": "Error de red", "detalle": str(e)}
+        return {"error": "No pudimos conectar con RENIEC. Inténtalo más tarde.", "detalle": str(e)}
 
     except Exception as e:
-        return {"error": "Error de conexión", "detalle": str(e)}
+        return {"error": "No pudimos conectar con RENIEC. Inténtalo más tarde.", "detalle": str(e)}

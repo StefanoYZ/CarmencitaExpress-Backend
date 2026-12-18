@@ -21,7 +21,7 @@ def get_current_user(
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
+            detail="Inicia sesión para continuar.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -31,7 +31,7 @@ def get_current_user(
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
+            detail="Tu sesión ya no es válida. Vuelve a iniciar sesión.",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
@@ -39,7 +39,7 @@ def get_current_user(
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
+            detail="Tu sesión ya no es válida. Vuelve a iniciar sesión.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
@@ -50,7 +50,7 @@ def get_current_active_user(
     db: Session = Depends(get_db),
 ) -> InternalUser:
     if not current_user.is_active:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tu cuenta está inactiva. Consulta al administrador.")
     business_roles = {"AGENCY_ADMIN", "SECRETARIA", "ESTIBA"}
     active_roles = {role.name for role in current_user.roles if role.is_active}
     if active_roles.intersection(business_roles) and current_user.agency_id is None:
@@ -75,7 +75,7 @@ def require_permission(permission_code: str) -> Callable:
         if permission_code not in permission_codes:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Missing permission: {permission_code}",
+                detail=f"No tienes permiso para esta acción. Solicita el permiso {permission_code} al administrador.",
             )
         return current_user
 
@@ -94,7 +94,7 @@ def require_role(role_name: str) -> Callable:
         if normalized_role not in active_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Missing role: {normalized_role}",
+                detail=f"Esta acción requiere el rol {normalized_role}. Consulta al administrador.",
             )
         return current_user
 

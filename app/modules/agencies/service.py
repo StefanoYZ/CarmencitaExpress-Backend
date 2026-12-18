@@ -179,10 +179,10 @@ def list_agency_users(db: Session, agency: Agency) -> list[UserResponse]:
 def create_agency_user(db: Session, agency: Agency, payload: AgencyUserCreate) -> UserResponse:
     existing = db.query(InternalUser.id).filter(InternalUser.username == payload.username).first()
     if existing:
-        raise ValueError("username already exists")
+        raise ValueError("Ese nombre de usuario ya existe. Elige otro.")
     role = db.query(Role).filter(Role.name == payload.role, Role.is_active.is_(True)).first()
     if role is None or role.name not in OPERATIONAL_ROLES:
-        raise ValueError("El rol operativo no esta disponible")
+        raise ValueError("El rol que elegiste no está disponible.")
     user = InternalUser(
         username=payload.username,
         password_hash=hash_password(payload.password),
@@ -208,7 +208,7 @@ def update_agency_user(
         return None
     if payload.username is not None and payload.username != user.username:
         if db.query(InternalUser.id).filter(InternalUser.username == payload.username).first():
-            raise ValueError("username already exists")
+            raise ValueError("Ese nombre de usuario ya existe. Elige otro.")
         user.username = payload.username
     if payload.full_name is not None:
         user.full_name = payload.full_name
@@ -243,7 +243,7 @@ def assign_agency_admin(
 ) -> AgencyResponse:
     agency_admin_role = db.query(Role).filter(Role.name == AGENCY_ADMIN_ROLE, Role.is_active.is_(True)).first()
     if agency_admin_role is None:
-        raise ValueError("El rol AGENCY_ADMIN no esta disponible")
+        raise ValueError("El rol de administrador de agencia no está disponible.")
     try:
         if payload.user_id is not None:
             user = _get_user(db, payload.user_id)
@@ -255,7 +255,7 @@ def assign_agency_admin(
                 raise ValueError("El usuario no puede convertirse en administrador de agencia")
         else:
             if db.query(InternalUser.id).filter(InternalUser.username == payload.username).first():
-                raise ValueError("username already exists")
+                raise ValueError("Ese nombre de usuario ya existe. Elige otro.")
             user = InternalUser(
                 username=payload.username,
                 password_hash=hash_password(payload.password or ""),

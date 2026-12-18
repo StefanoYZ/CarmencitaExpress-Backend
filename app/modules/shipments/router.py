@@ -115,7 +115,7 @@ def create_pre_registration_endpoint(
         shipment_code=shipment.shipment_code,
         status=shipment.status,
         registration_origin=shipment.registration_origin,
-        message="Pre-registro generado correctamente",
+        message="Pre-registro creado.",
     )
 
 
@@ -250,7 +250,7 @@ def export_operational_report_excel_endpoint(
 def get_public_shipment_status_endpoint(codigo_encomienda: str, db: Session = Depends(get_db)) -> dict:
     shipment = get_shipment_by_code(db, codigo_encomienda)
     if shipment is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     events = (
         db.query(ShipmentTraceEvent)
         .filter(ShipmentTraceEvent.shipment_id == shipment.id, ShipmentTraceEvent.visible_to_customer.is_(True))
@@ -283,7 +283,7 @@ def get_internal_shipment_by_code_endpoint(
 ) -> ShipmentResponse:
     shipment = get_shipment_by_code(db, codigo_encomienda)
     if shipment is None or (not is_global_admin(current_user) and shipment.agency_id != current_user.agency_id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     return shipment
 
 
@@ -295,7 +295,7 @@ def get_shipment_endpoint(
 ) -> ShipmentResponse:
     shipment = get_scoped_shipment(db, encomienda_id, current_user)
     if shipment is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     return shipment
 
 
@@ -307,7 +307,7 @@ def confirm_pre_registration_endpoint(
     current_user=Depends(require_permission("encomiendas.update")),
 ) -> ShipmentResponse:
     if get_scoped_shipment(db, encomienda_id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     try:
         shipment = confirm_pre_registration(
             db, encomienda_id, base_orientation=payload.base_orientation if payload else None,
@@ -316,7 +316,7 @@ def confirm_pre_registration_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if shipment is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     return shipment
 
 
@@ -328,7 +328,7 @@ def update_shipment_endpoint(
     current_user=Depends(require_permission("encomiendas.update")),
 ) -> ShipmentResponse:
     if get_scoped_shipment(db, encomienda_id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     origin_agency = get_agency_for_origin(db, payload.origin)
     if origin_agency is not None and not origin_agency.is_active:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La agencia de origen está inactiva")
@@ -343,7 +343,7 @@ def update_shipment_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if shipment is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     return shipment
 
 
@@ -355,7 +355,7 @@ def cancel_shipment_with_reason_endpoint(
     current_user=Depends(require_permission("encomiendas.cancel")),
 ) -> ShipmentDeleteResponse:
     if get_scoped_shipment(db, encomienda_id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     try:
         shipment = cancel_shipment_with_reason(
             db, encomienda_id, payload.reason, actor_user_id=current_user.id
@@ -363,7 +363,7 @@ def cancel_shipment_with_reason_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if shipment is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     return _cancel_response(shipment)
 
 
@@ -377,7 +377,7 @@ def delete_expired_pre_registration_endpoint(
     current_user=Depends(require_permission("encomiendas.write")),
 ) -> ShipmentDeleteResponse:
     if get_scoped_shipment(db, encomienda_id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     try:
         shipment = delete_expired_pre_registration(
             db, encomienda_id, actor_user_id=current_user.id
@@ -385,7 +385,7 @@ def delete_expired_pre_registration_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if shipment is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     return _cancel_response(shipment)
 
 
@@ -396,13 +396,13 @@ def cancel_shipment_endpoint(
     current_user=Depends(require_permission("encomiendas.cancel")),
 ) -> ShipmentDeleteResponse:
     if get_scoped_shipment(db, encomienda_id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     try:
         shipment = cancel_shipment(db, encomienda_id, actor_user_id=current_user.id)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if shipment is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     return _cancel_response(shipment)
 
 
@@ -413,13 +413,13 @@ def get_label_data_endpoint(
     current_user=Depends(require_permission("etiquetas.read")),
 ) -> ShipmentLabelResponse:
     if get_scoped_shipment(db, encomienda_id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     try:
         label = get_label_data(db, encomienda_id)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if label is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     return label
 
 
@@ -430,7 +430,7 @@ def get_label_qr_endpoint(
     current_user=Depends(require_permission("etiquetas.generate")),
 ) -> Response:
     if get_scoped_shipment(db, encomienda_id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     try:
         png_bytes = generate_label_qr_png(db, encomienda_id)
     except ValueError as exc:
@@ -438,7 +438,7 @@ def get_label_qr_endpoint(
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
     if png_bytes is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     return Response(content=png_bytes, media_type="image/png")
 
 
@@ -449,7 +449,7 @@ def get_label_pdf_endpoint(
     current_user=Depends(require_permission("etiquetas.generate")),
 ) -> Response:
     if get_scoped_shipment(db, encomienda_id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     try:
         result = generate_label_pdf(db, encomienda_id)
     except ValueError as exc:
@@ -457,7 +457,7 @@ def get_label_pdf_endpoint(
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
     if result is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     filename, pdf_bytes = result
     return Response(
         content=pdf_bytes,
@@ -474,7 +474,7 @@ def deliver_shipment_endpoint(
     current_user=Depends(require_permission("tracking.update_status")),
 ) -> DeliveryResponse:
     if get_scoped_shipment(db, encomienda_id, current_user) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     try:
         shipment = mark_as_delivered(
             db, encomienda_id, payload, actor_user_id=current_user.id
@@ -482,10 +482,10 @@ def deliver_shipment_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if shipment is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shipment not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos la encomienda. Revisa el código.")
     return DeliveryResponse(
         success=True,
-        message="Encomienda entregada correctamente",
+        message="Entrega registrada.",
         id=shipment.id,
         shipment_code=shipment.shipment_code,
         status=shipment.status,
@@ -498,7 +498,7 @@ def deliver_shipment_endpoint(
 def _cancel_response(shipment) -> ShipmentDeleteResponse:
     return ShipmentDeleteResponse(
         success=True,
-        message="Encomienda anulada correctamente",
+        message="Encomienda anulada.",
         id=shipment.id,
         shipment_code=shipment.shipment_code,
         status=shipment.status,

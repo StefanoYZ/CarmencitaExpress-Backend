@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Body, Depends, Header, HTTPException
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -26,6 +26,7 @@ router = APIRouter(prefix="/yape", tags=["Yape"])
 
 @router.post("/process-payment")
 def process_yape_payment(
+    response: Response,
     data: dict = Body(...),
     authorization: str | None = Header(default=None),
     db: Session = Depends(get_db),
@@ -38,7 +39,10 @@ def process_yape_payment(
     authenticated_user = resolve_user_from_authorization(db, authorization)
 
     try:
-        result = procesar_pago_yape(data) if mercadopago_flow_enabled(db) else simular_pago_yape(data)
+        simulated = not mercadopago_flow_enabled(db)
+        if simulated:
+            response.headers["X-Payment-Simulated"] = "true"
+        result = simular_pago_yape(data) if simulated else procesar_pago_yape(data)
     except Exception as error:
         register_charge_log(
             db,
@@ -50,7 +54,7 @@ def process_yape_payment(
         )
         raise HTTPException(
             status_code=502,
-            detail="No se pudo procesar el pago con Yape.",
+            detail="No pudimos confirmar el pago. Revisa tus movimientos en Yape antes de volver a pagar.",
         ) from error
 
     register_charge_log(
@@ -77,7 +81,7 @@ def process_yape_payment(
                 db,
                 shipment,
                 event_type="PAGO_APROBADO",
-                description="El pago del envío fue aprobado.",
+                description="Pago de prueba con Yape. No hubo cobro." if simulated else "Pago con Yape aprobado.",
                 actor=authenticated_user,
                 source="INTERNO" if authenticated_user else "PUBLIC_WEB",
                 visible_to_customer=True,

@@ -102,12 +102,12 @@ def confirm_pre_registration(
     if base_orientation and shipment.content_type != "DOCUMENTOS" and not shipment.base_orientation:
         normalized = base_orientation.strip().upper()
         if normalized not in BASE_ORIENTATION_VALUES:
-            raise ValueError("La cara/base seleccionada no es válida")
+            raise ValueError("Elige una cara válida para la base del paquete.")
         shipment.base_orientation = normalized
         db.add(shipment)
         db.flush()
     if shipment.content_type != "DOCUMENTOS" and not shipment.base_orientation:
-        raise ValueError("Falta seleccionar la cara/base del paquete antes de confirmar el pre-registro")
+        raise ValueError("Elige la base del paquete antes de confirmar el pre-registro.")
     origin_agency = get_agency_for_origin(db, shipment.origin)
     shipment = repository.confirm_pre_registration(
         db,
@@ -139,7 +139,7 @@ def update_shipment(
     if shipment.status not in EDITABLE_STATUS_VALUES:
         raise ValueError(f"No se puede editar una encomienda en estado {shipment.status}")
     if payload.status is not None and payload.status != shipment.status:
-        raise ValueError("No se puede modificar el estado desde este endpoint")
+        raise ValueError("No puedes cambiar el estado al editar los datos del envío.")
     _upsert_clients_from_shipment_payload(db, payload, commit=False)
     origin_agency = get_agency_for_origin(db, payload.origin)
     return repository.update_shipment(
@@ -158,11 +158,11 @@ def cancel_shipment_with_reason(
     if shipment is None:
         return None
     if shipment.status == CANCELED_STATUS:
-        raise ValueError("La encomienda ya esta anulada")
+        raise ValueError("La encomienda ya está anulada.")
     if shipment.status == DELIVERED_STATUS:
         raise ValueError("No se puede anular una encomienda entregada")
     if not reason or not reason.strip():
-        raise ValueError("El motivo de anulacion es obligatorio")
+        raise ValueError("Indica el motivo de la anulación.")
     return repository.cancel_shipment_with_reason(
         db, shipment, reason.strip(), actor_user_id=actor_user_id
     )
@@ -172,7 +172,7 @@ def cancel_shipment(
     db: Session, shipment_id: int, *, actor_user_id: int | None = None
 ) -> Shipment | None:
     return cancel_shipment_with_reason(
-        db, shipment_id, "Anulacion solicitada desde endpoint DELETE", actor_user_id=actor_user_id
+        db, shipment_id, "Solicitud de anulación de la encomienda.", actor_user_id=actor_user_id
     )
 
 
@@ -187,7 +187,7 @@ def delete_expired_pre_registration(
     if shipment is None:
         return None
     if shipment.status != PRE_REGISTERED_STATUS:
-        raise ValueError("Solo se pueden eliminar encomiendas en estado PRE_REGISTRADA")
+        raise ValueError("Solo puedes eliminar pre-registros.")
     age = datetime.now(timezone.utc) - shipment.created_at.replace(tzinfo=timezone.utc)
     if age < timedelta(days=PRE_REGISTRO_EXPIRY_DAYS):
         raise ValueError(
@@ -270,7 +270,7 @@ def generate_label_pdf(db: Session, shipment_id: int) -> tuple[str, bytes] | Non
     pdf.roundRect(margin, card_top - 28 * mm, width - (2 * margin), 28 * mm, 3 * mm, fill=1, stroke=0)
     pdf.setFillColor(accent)
     pdf.setFont("Helvetica-Bold", 8)
-    pdf.drawString(margin + 5 * mm, card_top - 8 * mm, "CODIGO DE ENCOMIENDA")
+    pdf.drawString(margin + 5 * mm, card_top - 8 * mm, "CÓDIGO DE ENCOMIENDA")
     pdf.setFillColor(dark)
     pdf.setFont("Helvetica-Bold", 20)
     pdf.drawString(margin + 5 * mm, card_top - 19 * mm, label.shipment_code)
@@ -324,7 +324,7 @@ def generate_label_pdf(db: Session, shipment_id: int) -> tuple[str, bytes] | Non
     pdf.rect(0, 0, width, 13 * mm, fill=1, stroke=0)
     pdf.setFillColor(colors.white)
     pdf.setFont("Helvetica-Bold", 8)
-    pdf.drawString(margin, 8 * mm, "ESCANEA EL QR PARA RASTREAR TU ENVIO")
+    pdf.drawString(margin, 8 * mm, "ESCANEA EL QR PARA RASTREAR TU ENVÍO")
     pdf.setFont("Helvetica", 7)
     pdf.drawString(margin, 3.5 * mm, _truncate(label.qr_payload.tracking, 48))
     pdf.setFillColor(muted)
@@ -367,7 +367,7 @@ def _build_qr_png(qr_payload: LabelQrPayload) -> bytes:
     try:
         import qrcode
     except ImportError as exc:
-        raise RuntimeError("La dependencia qrcode no esta instalada") from exc
+        raise RuntimeError("No pudimos generar el código QR. Contacta al administrador.") from exc
 
     qr_data = json.dumps(qr_payload.model_dump(by_alias=True), ensure_ascii=False, separators=(",", ":"))
     image = qrcode.make(qr_data)

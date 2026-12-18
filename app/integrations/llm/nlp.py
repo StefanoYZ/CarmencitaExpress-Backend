@@ -38,26 +38,18 @@ _DESTINO_DISPLAY = {
 }
 
 _INTRO_PREREGISTRO = (
-    "Para pre-registrar tu envío necesitaré la siguiente información:\n\n"
-    "• DNI del remitente\n"
-    "• DNI del destinatario\n"
-    "• Sede de destino\n"
-    "• Descripción del contenido\n"
-    "• Peso (kg)\n"
-    "• Dimensiones del paquete (largo × ancho × alto en cm)\n"
-    "• Nivel de fragilidad\n\n"
-    "Comencemos. Por favor indícame el **DNI del remitente** (8 dígitos):"
+    "Para pre-registrar tu envío, escribe los 8 dígitos del **DNI del remitente**."
 )
 
 _PREGUNTAS_CAMPO: dict[str, str] = {
-    "remitente_dni": "Por favor indícame el **DNI del remitente** (8 dígitos):",
+    "remitente_dni": "Escribe los 8 dígitos del **DNI del remitente**.",
     "remitente_nombre": (
         "No encontré ese DNI en nuestros registros. "
         "¿Cuál es el **nombre completo del remitente**?"
     ),
     "destinatario_dni": (
-        "Ahora el **DNI del destinatario** (8 dígitos).\n"
-        "Si no lo tienes disponible, puedes indicar directamente su nombre completo."
+        "Escribe los 8 dígitos del **DNI del destinatario**. "
+        "Si no lo tienes, escribe su nombre completo."
     ),
     "destinatario_nombre": (
         "No encontré ese DNI en nuestros registros. "
@@ -78,17 +70,16 @@ _PREGUNTAS_CAMPO: dict[str, str] = {
         "Tambo Pampamarca Alta · Psicochaca · Santa Clara de Tulpo · "
         "La Yeguada · Mollebamba · Cochamarca · Orocullay"
     ),
-    "descripcion": "¿Cuál es el **contenido del paquete**? (Ej: ropa, zapatos, documentos)",
-    "peso_kg": "¿Cuál es el **peso aproximado** en kilogramos? (Ej: 2.5)",
+    "descripcion": "Describe el **contenido del paquete**. Por ejemplo: dos pares de zapatos.",
+    "peso_kg": "¿Cuál es el **peso aproximado** en kilos? Por ejemplo: 2.5.",
     "dimensiones": (
-        "¿Cuáles son las **dimensiones** del paquete?\n"
-        "Ingresa largo × ancho × alto en cm (Ej: 30x20x15)"
+        "Escribe las **dimensiones del paquete** en centímetros: largo × ancho × alto. Ejemplo: 30x20x15."
     ),
     "fragilidad": (
         "¿Qué nivel de **fragilidad** tiene el contenido?\n\n"
-        "• **BAJA** — Resistente (ropa, calzado, libros)\n"
-        "• **MEDIA** — Requiere cuidado (electrodomésticos, instrumentos)\n"
-        "• **ALTA** — Muy frágil (vidrio, cerámica, pantallas)"
+        "• **BAJA**: ropa, calzado o libros.\n"
+        "• **MEDIA**: electrodomésticos o instrumentos.\n"
+        "• **ALTA**: vidrio, cerámica o pantallas."
     ),
 }
 

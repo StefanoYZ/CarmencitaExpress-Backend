@@ -284,7 +284,7 @@ def create_agency_shipment_endpoint(
 ) -> ShipmentResponse:
     agency = _get_scoped_agency_or_404(db, agency_id, current_user)
     if not agency.is_active:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La agencia esta inactiva")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La agencia está inactiva.")
     origin_agency = get_agency_for_origin(db, payload.origin)
     if origin_agency is None:
         raise HTTPException(
@@ -312,7 +312,7 @@ def _get_scoped_agency_or_404(db: Session, agency_id: int, current_user: Interna
 
 def _require_global_admin(current_user: InternalUser) -> None:
     if not is_global_admin(current_user):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Requiere rol ADMIN_GENERAL")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo el administrador general puede realizar esta acción.")
 
 
 def _ensure_operational_target(db: Session, user_id: int, current_user: InternalUser) -> None:

@@ -16,7 +16,7 @@ class PermissionBase(BaseModel):
     @classmethod
     def required_text(cls, value: str) -> str:
         if not value or not value.strip():
-            raise ValueError("The field cannot be empty")
+            raise ValueError("Completa este campo.")
         return value.strip()
 
     @field_validator("code", "module", "action")
@@ -52,7 +52,7 @@ class PermissionUpdate(BaseModel):
         if value is None:
             return None
         if not value.strip():
-            raise ValueError("The field cannot be empty")
+            raise ValueError("Completa este campo.")
         normalized = value.strip()
         if info.field_name in {"code", "module", "action"}:
             return normalized.lower()
@@ -91,7 +91,7 @@ class RoleBase(BaseModel):
     @classmethod
     def normalize_role_name(cls, value: str) -> str:
         if not value or not value.strip():
-            raise ValueError("name is required")
+            raise ValueError("Ingresa el nombre.")
         return value.strip().upper()
 
     @field_validator("description")
@@ -120,7 +120,7 @@ class RoleUpdate(BaseModel):
         if value is None:
             return None
         if not value.strip():
-            raise ValueError("name cannot be empty")
+            raise ValueError("Ingresa el nombre.")
         return value.strip().upper()
 
     @field_validator("description")
@@ -155,7 +155,7 @@ class UserCreate(BaseModel):
     @classmethod
     def required_text(cls, value: str) -> str:
         if not value or not value.strip():
-            raise ValueError("The field cannot be empty")
+            raise ValueError("Completa este campo.")
         return value.strip()
 
     @field_validator("full_name")
@@ -172,7 +172,7 @@ class UserCreate(BaseModel):
     @classmethod
     def validate_password(cls, value: str) -> str:
         if len(value.strip()) < 6:
-            raise ValueError("password must contain at least 6 characters")
+            raise ValueError("Usa al menos 6 caracteres en la contraseña.")
         return value
 
 
@@ -190,7 +190,7 @@ class UserUpdate(BaseModel):
         if value is None:
             return None
         if not value.strip():
-            raise ValueError("username cannot be empty")
+            raise ValueError("Ingresa el nombre de usuario.")
         return value.strip().lower()
 
     @field_validator("password")
@@ -199,7 +199,7 @@ class UserUpdate(BaseModel):
         if value is None:
             return None
         if len(value.strip()) < 6:
-            raise ValueError("password must contain at least 6 characters")
+            raise ValueError("Usa al menos 6 caracteres en la contraseña.")
         return value
 
     @field_validator("full_name")
@@ -208,7 +208,7 @@ class UserUpdate(BaseModel):
         if value is None:
             return None
         if not value.strip():
-            raise ValueError("full_name cannot be empty")
+            raise ValueError("Ingresa el nombre completo.")
         return " ".join(value.strip().split())
 
 

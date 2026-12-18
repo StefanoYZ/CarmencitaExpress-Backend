@@ -15,7 +15,7 @@ class DestinationCreate(BaseModel):
     def validate_name(cls, value: str) -> str:
         normalized = normalize_destination_name(value)
         if len(normalized) < 2:
-            raise ValueError("nombre must have at least 2 characters")
+            raise ValueError("Escribe al menos 2 caracteres para el nombre del lugar.")
         return normalized
 
 
@@ -32,7 +32,7 @@ class DestinationUpdate(BaseModel):
             return None
         normalized = normalize_destination_name(value)
         if len(normalized) < 2:
-            raise ValueError("nombre must have at least 2 characters")
+            raise ValueError("Escribe al menos 2 caracteres para el nombre del lugar.")
         return normalized
 
 

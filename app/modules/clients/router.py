@@ -36,7 +36,7 @@ def create_client_endpoint(
     current_user: InternalUser = Depends(require_permission("encomiendas.write")),
 ) -> ClientResponse:
     if not is_global_admin(current_user):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cliente no encontrado en base local.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos al cliente. Revisa el DNI.")
     return create_or_update_client(db, payload)
 
 
@@ -52,7 +52,7 @@ def get_client_endpoint(
         else get_client_by_dni_for_agency(db, dni, current_user.agency_id)
     )
     if client is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cliente no encontrado en base local.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos al cliente. Revisa el DNI.")
     return client
 
 
@@ -64,8 +64,8 @@ def update_client_endpoint(
     current_user: InternalUser = Depends(require_permission("encomiendas.update")),
 ) -> ClientResponse:
     if not is_global_admin(current_user):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cliente no encontrado en base local.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos al cliente. Revisa el DNI.")
     client = update_client(db, dni, payload)
     if client is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cliente no encontrado en base local.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos al cliente. Revisa el DNI.")
     return client

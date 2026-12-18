@@ -13,7 +13,7 @@ class LoginRequest(BaseModel):
     @classmethod
     def required_text(cls, value: str) -> str:
         if not value or not value.strip():
-            raise ValueError("The field cannot be empty")
+            raise ValueError("Completa este campo.")
         return value.strip()
 
 

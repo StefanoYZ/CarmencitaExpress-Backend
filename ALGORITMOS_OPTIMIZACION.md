@@ -1,18 +1,16 @@
-# Algoritmos de optimización de carga 3D — construcción y sustento
+# Carga 3D: Worst Fit y comparación histórica de algoritmos
 
 **Producción:** el único algoritmo es Worst Fit. El perfil Estiba ejecuta
 `POST /api/v1/optimization/poc/worst-fit/run`, sin selector de estrategia.
 
 **Comparación histórica:** las secciones siguientes corresponden a la revisión
 `68c26e8`, que conserva los siete modelos y los scripts `comparar_modelos.py`
-y `experimento_modelos.py` para reproducir el estudio.
-Explica cómo está construido cada uno, la infraestructura común que comparten, las
-restricciones físicas y logísticas que respetan, y el sustento (por qué se diseñó
-así) de cada decisión. Se basa en el código real, no en la teoría genérica.
+y `experimento_modelos.py` para reproducir el estudio. Las rutas de la tabla corresponden
+al experimento y no describen la API actual.
 
 > Camión de referencia (`fixtures/trucks.json`): **CAMION_A = 491 × 210 × 220 cm**
 > (largo × ancho × alto), **5470 kg**. Sistema de coordenadas: `x` = ancho, `y` = alto,
-> `z` = largo/profundidad. El origen `(0,0,0)` es la esquina inferior del fondo del box
+> `z` = profundidad. El origen `(0,0,0)` es la esquina inferior del fondo de la caja
 > (junto a la cabina); `z = 0` es el fondo y `z = largo_cm` es la puerta de carga.
 
 ---
@@ -31,16 +29,14 @@ Los 7 modelos se agrupan por el **motor de colocación** que usan:
 | 6 | Maximin | Heurístico denso + progresivo | `/minimax-maximin/run` (`strategy=MAXIMIN`) |
 | 7 | Backtracking (orden logístico) | Recursivo sobre espacios libres | `/backtracking/run` |
 
-**Hecho clave de arquitectura:** los modelos 1–6 comparten *exactamente el mismo motor*
-(`service._run_simulation`) y **solo se diferencian en dos funciones**: cómo **ordenan**
+Los modelos 1–6 comparten el motor `service._run_simulation`. Difieren en cómo ordenan
 los paquetes (`order_packages`) y con qué **función de puntaje** eligen la posición
 (`_score`). El modelo 7 (backtracking) es el único con motor propio
 (`service._run_logistic_simulation` → `backtracking_3d_algorithm`).
 
-> Nota de código: existen dos funciones grandes de "espacios libres"
-> (`worst_fit_algorithm` y `best_fit_decreasing_3d_algorithm`) que quedaron en el
-> repositorio pero **no las invoca ningún endpoint**; son implementaciones alternativas
-> heredadas. Los endpoints de Worst Fit y Best Fit Decreasing usan la versión de
+> En `68c26e8`, las rutas no invocaban las funciones de espacios libres
+> `worst_fit_algorithm` y `best_fit_decreasing_3d_algorithm`.
+> Las rutas de Worst Fit y Best Fit Decreasing usaban la versión de
 > **candidatos densos** descrita en la sección 2. La lógica de `best_fit_decreasing_3d`
 > sí se reutiliza como *semilla* del backtracking.
 

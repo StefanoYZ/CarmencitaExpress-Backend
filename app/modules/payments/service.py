@@ -16,14 +16,14 @@ class PaymentGatewayError(RuntimeError):
 
 def _get_sdk():
     if not MERCADOPAGO_ACCESS_TOKEN:
-        raise ValueError("MERCADOPAGO_ACCESS_TOKEN no esta configurado.")
+        raise ValueError("El pago en línea no está disponible. Consulta con la agencia.")
     return mercadopago.SDK(MERCADOPAGO_ACCESS_TOKEN)
 
 
 def _required_text(data: dict, field: str) -> str:
     value = str(data.get(field) or "").strip()
     if not value:
-        raise ValueError(f"El campo {field} es obligatorio para procesar la tarjeta.")
+        raise ValueError("No pudimos validar la tarjeta. Revisa los datos e inténtalo de nuevo.")
     return value
 
 
@@ -56,7 +56,7 @@ def _build_payer(data: dict) -> dict:
     if not email:
         raise ValueError("El correo del titular es obligatorio.")
     if not identification_type or not identification_number:
-        raise ValueError("El tipo y numero de documento del titular son obligatorios.")
+        raise ValueError("Indica el tipo y el número de documento del titular.")
     payer = {
         "email": email,
         "identification": {
@@ -71,19 +71,19 @@ def _build_payer(data: dict) -> dict:
 
 def process_payment(data: dict):
     if not isinstance(data, dict):
-        raise ValueError("El payload del pago con tarjeta es invalido.")
+        raise ValueError("Revisa los datos de la tarjeta antes de pagar.")
 
     try:
         transaction_amount = float(data.get("transaction_amount"))
     except (TypeError, ValueError) as error:
-        raise ValueError("El monto del pago con tarjeta es invalido.") from error
+        raise ValueError("Revisa el monto del pago con tarjeta.") from error
     if transaction_amount <= 0:
         raise ValueError("El monto del pago con tarjeta debe ser mayor a cero.")
 
     try:
         installments = int(data.get("installments", 1))
     except (TypeError, ValueError) as error:
-        raise ValueError("La cantidad de cuotas es invalida.") from error
+        raise ValueError("Elige una cantidad válida de cuotas.") from error
     if installments < 1:
         raise ValueError("La cantidad de cuotas debe ser mayor a cero.")
 
@@ -108,7 +108,7 @@ def process_payment(data: dict):
         response = _get_sdk().payment().create(payment_data, request_options)
     except requests.RequestException as error:
         raise PaymentGatewayError(
-            "No se pudo establecer una conexion segura con Mercado Pago."
+            "No pudimos conectar con Mercado Pago. Comprueba el estado del pago antes de reintentarlo."
         ) from error
 
     api_status = int(response.get("status") or 500)
