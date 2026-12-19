@@ -18,9 +18,11 @@ from app.modules.shipments.constants import (
     CANCELED_STATUS,
     DELIVERED_STATUS,
     EDITABLE_STATUS_VALUES,
+    QUOTED_STATUS,
     PRE_REGISTERED_STATUS,
 )
 from app.modules.shipments.model import Shipment
+from app.modules.shipments.delivery import delivery_candidates
 from app.modules.shipments.schema import (
     BASE_ORIENTATION_VALUES,
     DeliveryRequest,
@@ -136,6 +138,8 @@ def update_shipment(
     shipment = repository.get_shipment_by_id(db, shipment_id)
     if shipment is None:
         return None
+    if shipment.status == QUOTED_STATUS and delivery_candidates(db, [shipment]):
+        raise ValueError("El pago ya está confirmado. Revisa el envío antes de continuar.")
     if shipment.status not in EDITABLE_STATUS_VALUES:
         raise ValueError(f"No se puede editar una encomienda en estado {shipment.status}")
     if payload.status is not None and payload.status != shipment.status:
@@ -338,13 +342,15 @@ def generate_label_pdf(db: Session, shipment_id: int) -> tuple[str, bytes] | Non
 def mark_as_delivered(
     db: Session, shipment_id: int, payload: DeliveryRequest, *, actor_user_id: int | None = None
 ) -> Shipment | None:
-    shipment = repository.get_shipment_by_id(db, shipment_id)
+    shipment = db.query(Shipment).filter(Shipment.id == shipment_id).populate_existing().with_for_update().first()
     if shipment is None:
         return None
     if shipment.status == CANCELED_STATUS:
         raise ValueError("No se puede entregar una encomienda anulada")
     if shipment.status == DELIVERED_STATUS:
         raise ValueError("La encomienda ya fue entregada")
+    if not delivery_candidates(db, [shipment]):
+        raise ValueError("No puedes entregar este envío. Revisa su estado y confirma el pago.")
     if shipment.recipient_document_number and payload.receiver_document != shipment.recipient_document_number:
         raise ValueError("El DNI del receptor no coincide con el destinatario")
     if shipment.security_key and payload.security_key != shipment.security_key:

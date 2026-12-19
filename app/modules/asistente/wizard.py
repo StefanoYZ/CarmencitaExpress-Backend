@@ -102,18 +102,33 @@ def _extraer_sedes(datos: dict, mensaje: str) -> None:
     origen, destino = extraer_ruta(mensaje)
     if origen:
         datos["origen"] = origen
-    if destino and destino != datos.get("origen", "Trujillo"):
+    if datos.get("destino") == datos.get("origen", "Trujillo"):
+        datos.pop("destino")
+    if destino == datos.get("origen", "Trujillo"):
+        datos.pop("destino", None)
+    elif destino:
         datos["destino"] = destino
 
 
 _PESO = re.compile(r"(?<![\d.,-])\d+(?:[.,]\d+)?\s*(?:kg|kilos?|kilogramos?)\b", re.I)
 _MEDIDAS = re.compile(r"(?<![\d.,-])\d+(?:[.,]\d+)?(?:\s*[x×]\s*\d+(?:[.,]\d+)?){2}(?!\d)", re.I)
+_CONTENIDO = re.compile(
+    r"\b(?:ropa|documentos|zapatos|refrigeradora|cocina|televisor|licuadora|colch[oó]n|libros|juguetes|calzado)\b",
+    re.I,
+)
+_CAMBIO_RUTA = re.compile(r"^(?:a|para|hacia|desde)\s+|\b(?:cambia\w*|corrige|mejor|en realidad|quise decir|destino|origen)\b")
+
+
+def _ruta(datos: dict) -> str:
+    if not datos.get("destino"):
+        return ""
+    return f"De **{datos.get('origen', 'Trujillo')}** a **{datos['destino']}**.\n\n"
 
 
 def _extract_cotizacion_fields(datos: dict, mensaje: str, *, force_expected: str | None = None) -> None:
     # En "5 kg, 30x20x10" el peso no es el largo.
     extraer = asistente_llm_service.extraer_campo_wizard
-    if force_expected == "destino":
+    if force_expected == "destino" or _CAMBIO_RUTA.search(_norm_simple(mensaje)):
         _extraer_sedes(datos, mensaje)
     peso = _PESO.search(mensaje)
     medidas = _MEDIDAS.search(mensaje)
@@ -128,13 +143,14 @@ def _extract_cotizacion_fields(datos: dict, mensaje: str, *, force_expected: str
         valor = extraer("fragilidad", fragilidad[1] if fragilidad else mensaje)
         if valor:
             datos["fragilidad"] = valor
-    if force_expected == "descripcion" or re.search(
-        r"\b(?:ropa|documentos|zapatos|refrigeradora|cocina|televisor|licuadora|colchón|libros|juguetes)\b",
-        mensaje, re.I,
-    ):
+    # Antes del consentimiento solo conservamos categorías reconocidas, nunca el texto libre.
+    contenidos = list(dict.fromkeys(m.lower() for m in _CONTENIDO.findall(mensaje)))
+    if force_expected == "descripcion" and not (peso or medidas or fragilidad or any(extraer_ruta(mensaje))):
         descripcion = extraer("descripcion", mensaje)
         if descripcion:
             datos["descripcion"] = descripcion
+    elif contenidos and not datos.get("descripcion"):
+        datos["descripcion"] = " y ".join(contenidos)
 
 
 def _generar_resumen_cotizacion(datos: dict, *, recojo: bool = False) -> str:
@@ -166,7 +182,10 @@ def _handle_cotizacion_wizard(request: ChatRequest) -> tuple[str, dict | None, b
         or _norm_simple(request.mensaje).strip(" .¡!¿?") in {"no", "no acepto", "no deseo continuar"}
     ):
         return "De acuerdo. No registraré el envío.", {}, False, "cotizacion_cancelada"
-    if datos_previos.get("_wizard") == "cotizacion_completada" and not re.search(
+    if (datos_previos.get("_wizard") == "cotizacion_completada"
+            and _CAMBIO_RUTA.search(_norm_simple(request.mensaje)) and any(extraer_ruta(request.mensaje))):
+        datos = {**datos_previos, "_wizard": "cotizacion"}
+    elif datos_previos.get("_wizard") == "cotizacion_completada" and not re.search(
         r"\b(?:cotiz\w*|precio|costo|cuanto)\b", _norm_simple(request.mensaje)
     ):
         return (
@@ -198,7 +217,8 @@ def _handle_cotizacion_wizard(request: ChatRequest) -> tuple[str, dict | None, b
     if not intro_ya_enviado and not any(k in datos for k in ("destino", "descripcion", "peso_kg")):
         respuesta = _respuesta_inicio_cotizacion()
     else:
-        respuesta = _PREGUNTAS_COTIZACION[siguiente]
+        ruta = _ruta(datos) if datos.get("destino") != datos_previos.get("destino") else ""
+        respuesta = ruta + _PREGUNTAS_COTIZACION[siguiente]
 
     return respuesta, datos, True, "iniciar_cotizacion"
 
@@ -613,9 +633,10 @@ def _handle_preregistro_wizard(
             datos.pop("_aviso_mostrado")
             datos["aviso_privacidad_aceptado"] = True
             datos["version_aviso_privacidad"] = PUBLIC_PRIVACY_NOTICE_VERSION
-            return asistente_llm_service._INTRO_PREREGISTRO, datos, True, "iniciar_preregistro", None
+            return _ruta(datos) + asistente_llm_service._INTRO_PREREGISTRO, datos, True, "iniciar_preregistro", None
         if respuesta in {"no", "no acepto"}:
             return _cancelar_wizard()
+        _extract_cotizacion_fields(datos, request.mensaje, force_expected="destino")
         datos["_aviso_mostrado"] = PUBLIC_PRIVACY_NOTICE_VERSION
         return (
             f"**Aviso de privacidad**\n\n{PUBLIC_PRIVACY_NOTICE_TEXT}\n\n"
@@ -623,12 +644,17 @@ def _handle_preregistro_wizard(
             datos, True, "aceptar_aviso_privacidad", None,
         )
 
-    # --- Fase: esperando Sí / No ---
-    if confirmado is False:
+    # Una corrección con la nueva sede no requiere repetir el resto de los datos.
+    texto = _norm_simple(request.mensaje)
+    cambio_ruta = bool(_CAMBIO_RUTA.search(texto) and any(extraer_ruta(request.mensaje)))
+    if cambio_ruta:
+        _extraer_sedes(datos, request.mensaje)
+        datos.pop("_confirmado", None)
+    elif confirmado is False:
         return _manejar_respuesta_confirmacion(db, datos, request.mensaje, session_id)
 
     # --- Fase: usuario dijo "No", debe indicar qué cambiar ---
-    if confirmado == "modificando":
+    if confirmado == "modificando" and not cambio_ruta:
         campo = _detectar_campo_a_modificar(request.mensaje)
         if campo:
             _resetear_campo(datos, campo)
@@ -656,7 +682,9 @@ def _handle_preregistro_wizard(
             None,
         )
 
-    campo_esperado = asistente_llm_service.siguiente_campo_pendiente(datos)
+    # Una corrección o una petición de retomar no es un nombre ni una descripción.
+    retomar = texto.strip(" .¡!¿?") in {"continuar", "sigamos", "retomar", "continuemos"}
+    campo_esperado = None if cambio_ruta or retomar else asistente_llm_service.siguiente_campo_pendiente(datos)
 
     if campo_esperado in ("remitente_dni", "destinatario_dni"):
         dni = asistente_llm_service.extraer_campo_wizard(campo_esperado, request.mensaje)
@@ -700,37 +728,34 @@ def _handle_preregistro_wizard(
                     datos or None, True, "iniciar_preregistro", None,
                 )
     elif campo_esperado == "destino":
-        _extraer_sedes(datos, request.mensaje)
+        _extract_cotizacion_fields(datos, request.mensaje, force_expected="destino")
         if not datos.get("destino") and request.mensaje.strip():
+            if extraer_ruta(request.mensaje)[1] == datos.get("origen", "Trujillo"):
+                return (
+                    f"El envío sale de **{datos.get('origen', 'Trujillo')}**. Elige otro destino o indica la ruta completa.",
+                    datos, True, "iniciar_preregistro", None,
+                )
             return (
-                "No reconozco esa sede. " + asistente_llm_service._PREGUNTAS_CAMPO["destino"],
+                "Indica una sola sede de destino. Puedes elegir entre:\n\n"
+                + " · ".join(asistente_llm_service._DESTINO_DISPLAY.values()),
                 datos or None, True, "iniciar_preregistro", None,
             )
-    elif campo_esperado == "peso_kg":
-        valor = asistente_llm_service.extraer_campo_wizard("peso_kg", request.mensaje)
-        if valor is not None:
-            datos["peso_kg"] = valor
-        elif _contiene_numero(request.mensaje):
+    elif campo_esperado in {"descripcion", "peso_kg", "dimensiones", "fragilidad"}:
+        _extract_cotizacion_fields(datos, request.mensaje, force_expected=campo_esperado)
+        if (campo_esperado == "peso_kg" and not datos.get("peso_kg")
+                and _contiene_numero(request.mensaje) and not _MEDIDAS.search(request.mensaje)):
             return (
                 "El **peso** debe ser un número mayor a 0 en kilogramos (ej: 2.5). "
                 "Vuelve a ingresarlo.",
                 datos or None, True, "iniciar_preregistro", None,
             )
-    elif campo_esperado == "dimensiones":
-        valor = asistente_llm_service.extraer_campo_wizard("dimensiones", request.mensaje)
-        if isinstance(valor, dict):
-            datos.update(valor)
-        elif _contiene_numero(request.mensaje):
+        if campo_esperado == "dimensiones" and not datos.get("largo_cm") and _contiene_numero(request.mensaje):
             return (
                 "Necesito las **3 dimensiones**: largo × ancho × alto en cm (ej: 30x20x15). "
                 "Vuelve a ingresarlas.",
                 datos or None, True, "iniciar_preregistro", None,
             )
-    elif campo_esperado == "fragilidad":
-        valor = asistente_llm_service.extraer_campo_wizard("fragilidad", request.mensaje)
-        if valor:
-            datos["fragilidad"] = valor
-        elif request.mensaje.strip():
+        if campo_esperado == "fragilidad" and not datos.get("fragilidad"):
             return (
                 "No reconocí el nivel de fragilidad. Responde **BAJA**, **MEDIA** o **ALTA**.",
                 datos or None, True, "iniciar_preregistro", None,
@@ -769,6 +794,8 @@ def _handle_preregistro_wizard(
         partes.append(asistente_llm_service._PREGUNTAS_CAMPO[siguiente])
         respuesta = "\n".join(partes)
 
+    if cambio_ruta or retomar or campo_esperado == "destino":
+        respuesta = _ruta(datos) + respuesta
     return respuesta, datos or None, True, "iniciar_preregistro", None
 
 

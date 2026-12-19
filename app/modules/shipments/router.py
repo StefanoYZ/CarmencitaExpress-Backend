@@ -51,6 +51,7 @@ from app.modules.shipments.service import (
 )
 from app.modules.claims.model import ShipmentTraceEvent
 from app.modules.shipments.document_access import check_access, issue_access
+from app.modules.shipments.delivery import delivery_candidates
 from app.modules.shipments.constants import CANCELED_STATUS, PRE_REGISTERED_STATUS
 from app.modules.quotes.service import calculate_quote_for_shipment
 from app.modules.measurement_logs.service import finish_open_boleta_log_by_shipment
@@ -200,6 +201,14 @@ def list_shipments_endpoint(
     current_user=Depends(require_permission("encomiendas.read")),
 ) -> list[ShipmentResponse]:
     return list_scoped_shipments(db, current_user)
+
+
+@router.get("/entregables", response_model=list[ShipmentResponse])
+def list_deliverable_shipments(
+    db: Session = Depends(get_db),
+    current_user=Depends(require_permission("tracking.update_status")),
+):
+    return delivery_candidates(db, list_scoped_shipments(db, current_user))
 
 
 @router.get("/reportes/operativo.pdf")

@@ -38,6 +38,28 @@ def _entregar(api_client, shipment_id):
     )
 
 
+def _cobrar_en_agencia(api_client, payload):
+    shipment = _pre_registrar(api_client, payload)
+    url = f"/api/v1/encomiendas/{shipment['id']}/confirmar-registro"
+    response = api_client.post(url)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_entrega_exige_pago_y_registro(api_client, valid_shipment_payload):
+    url = "/api/v1/encomiendas"
+    pre = _pre_registrar(api_client, valid_shipment_payload)
+    internal = _registrar(api_client, valid_shipment_payload)
+    public = api_client.post(f"{url}/registro-publico", json=valid_shipment_payload).json()
+    paid = _cobrar_en_agencia(api_client, valid_shipment_payload)
+    for row in (pre, internal, public):
+        assert _entregar(api_client, row["id"]).status_code == 400
+        assert api_client.get(f"{url}/{row['id']}").json()["estado"] == row["estado"]
+    assert [row["id"] for row in api_client.get(f"{url}/entregables").json()] == [paid["id"]]
+    assert _entregar(api_client, paid["id"]).status_code == 200
+    assert api_client.get(f"{url}/entregables").json() == []
+
+
 def test_flu01_no_confirmar_una_ya_registrada(api_client, valid_shipment_payload):
     """FLU-01: confirmar-registro sobre una REGISTRADA (no PRE_REGISTRADA) → 400."""
     shipment = _registrar(api_client, valid_shipment_payload)
@@ -58,7 +80,7 @@ def test_flu02_no_confirmar_una_anulada(api_client, valid_shipment_payload):
 
 def test_flu03_no_anular_una_entregada(api_client, valid_shipment_payload):
     """FLU-03: anular una ENTREGADA → 400."""
-    shipment = _registrar(api_client, valid_shipment_payload)
+    shipment = _cobrar_en_agencia(api_client, valid_shipment_payload)
     assert _entregar(api_client, shipment["id"]).status_code == 200
     response = api_client.post(
         f"/api/v1/encomiendas/{shipment['id']}/anular", json={"motivo": "Prueba FLU-03"}
@@ -79,7 +101,7 @@ def test_flu04_no_entregar_una_anulada(api_client, valid_shipment_payload):
 
 def test_flu05_no_entregar_dos_veces(api_client, valid_shipment_payload):
     """FLU-05: entregar una encomienda ya ENTREGADA → 400."""
-    shipment = _registrar(api_client, valid_shipment_payload)
+    shipment = _cobrar_en_agencia(api_client, valid_shipment_payload)
     assert _entregar(api_client, shipment["id"]).status_code == 200
     response = _entregar(api_client, shipment["id"])
     assert response.status_code == 400, response.text

@@ -44,6 +44,7 @@ def test_registered_shipment_tracking_label_and_delivery(
     api_client,
     db_session: Session,
     valid_shipment_payload,
+    monkeypatch,
 ):
     created = api_client.post("/api/v1/encomiendas", json=valid_shipment_payload)
     assert created.status_code == 201, created.text
@@ -79,6 +80,18 @@ def test_registered_shipment_tracking_label_and_delivery(
     assert pdf.headers["content-type"] == "application/pdf"
     assert pdf.content.startswith(b"%PDF")
 
+    url = f"/api/v1/encomiendas/{shipment['id']}"
+    assert api_client.post(f"{url}/entregar", json={"dni_receptor": "70876543"}).status_code == 400
+    edited = api_client.put(url, json={**updated_payload, "descripcion": "Caja de ropa"})
+    assert edited.json()["codigo_encomienda"] == shipment["codigo_encomienda"]
+    monkeypatch.setattr("app.modules.yape.router.mercadopago_flow_enabled", lambda db: False)
+    payment = {"encomienda_id": shipment["id"], "phone_number": "111111111", "otp": "123456"}
+    for amount in (1, quote.json()["total"]):
+        response = api_client.post("/api/v1/yape/process-payment", json={**payment, "amount": amount})
+        assert response.json()["status"] == "approved"
+        if amount == 1:
+            assert api_client.get("/api/v1/encomiendas/entregables").json() == []
+    assert api_client.put(url, json=updated_payload).status_code == 400
     delivered = api_client.post(
         f"/api/v1/encomiendas/{shipment['id']}/entregar",
         json={"dni_receptor": "70876543", "firma_base64": "QA_SIGNATURE"},

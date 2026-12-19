@@ -93,7 +93,7 @@ def test_it02_ciclo_interno_secretaria_registro_pago_boleta_entrega(
         lambda payload: {
             "api_status": 201,
             "payment_status": "approved",
-            "id": "IT02_PAYMENT",
+            "id": "20002",
             "response": {"status": "approved"},
         },
     )
@@ -108,7 +108,8 @@ def test_it02_ciclo_interno_secretaria_registro_pago_boleta_entrega(
         "/api/v1/payments/process-payment",
         json={
             "token": "IT02_TOKEN",
-            "transaction_amount": shipment.get("precio_con_igv", 25),
+            "encomienda_id": shipment["id"],
+            "transaction_amount": 43.05,
             "payment_method_id": "master",
             "usuario": "qa.integracion@test.local",
             "payer": {

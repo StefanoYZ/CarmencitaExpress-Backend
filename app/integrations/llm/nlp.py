@@ -63,13 +63,7 @@ _PREGUNTAS_CAMPO: dict[str, str] = {
         "¿Cuál es el **número de celular del destinatario**? (9 dígitos, empieza con 9)\n"
         "Si no lo tienes, escribe *no tengo* para continuar."
     ),
-    "destino": (
-        "¿A cuál de nuestras **sedes** quieres enviar el paquete?\n\n"
-        "Trujillo · Shorey · Huaycatan · Santiago de Chuco · Chacomas · Cachicadan · "
-        "Santa Cruz · Cochapamba · Ugallama · Villacruz · Las Manzanas · Angasmarca · "
-        "Tambo Pampamarca Alta · Psicochaca · Santa Clara de Tulpo · "
-        "La Yeguada · Mollebamba · Cochamarca · Orocullay"
-    ),
+    "destino": "¿A qué **destino** quieres enviar el paquete? Por ejemplo, Angasmarca.",
     "descripcion": "Describe el **contenido del paquete**. Por ejemplo: dos pares de zapatos.",
     "peso_kg": "¿Cuál es el **peso aproximado** en kilos? Por ejemplo: 2.5.",
     "dimensiones": (
@@ -143,21 +137,29 @@ def _es_nombre_valido(texto: str) -> bool:
 
 _SEDE = "|".join(re.escape(nombre) for nombre in _DESTINO_DISPLAY)
 _RUTA = re.compile(rf"\b({_SEDE})\s*(?:a|hacia|hasta|para|→|->|-)\s*({_SEDE})\b")
+_ORIGEN = re.compile(rf"\b(?:desde|origen(?: es)?|sale de)(?:\s*:\s*|\s+)({_SEDE})\b")
+_DESTINO = re.compile(
+    rf"\b(?:a|hacia|hasta|para|destino(?: es)?)(?:\s*:\s*|\s+)"
+    rf"(?:(?:la )?(?:sede|agencia|ciudad|localidad|distrito) de )?({_SEDE})\b"
+)
 
 
 def extraer_ruta(mensaje: str) -> tuple[str | None, str | None]:
-    texto = _normalize(mensaje)
+    texto = " ".join(_normalize(mensaje).split())
+    sedes = set(re.findall(rf"\b({_SEDE})\b", texto))
+    if re.search(rf"\b(?:o|u)\s+(?:a )?(?:{_SEDE})\b", texto) and len(sedes) > 1:
+        return None, None
     ruta = _RUTA.search(texto)
     if ruta:
         return _DESTINO_DISPLAY[ruta[1]], _DESTINO_DISPLAY[ruta[2]]
-    destino = re.search(rf"\b(?:a|hacia|hasta|para|destino:?)\s+({_SEDE})\b", texto)
+    origen = _ORIGEN.search(texto)
+    destino = _DESTINO.search(texto)
     if destino:
-        return None, _DESTINO_DISPLAY[destino[1]]
-    origen = re.search(rf"\b(?:desde|de)\s+({_SEDE})\b", texto)
+        return _DESTINO_DISPLAY[origen[1]] if origen else None, _DESTINO_DISPLAY[destino[1]]
+    origen = origen or re.search(rf"\bde\s+({_SEDE})\b", texto)
     if origen:
         return _DESTINO_DISPLAY[origen[1]], None
-    sede = re.search(rf"\b({_SEDE})\b", texto)
-    return None, _DESTINO_DISPLAY[sede[1]] if sede else None
+    return None, _DESTINO_DISPLAY[sedes.pop()] if len(sedes) == 1 else None
 
 
 def extraer_campo_wizard(campo: str, mensaje: str) -> Any:
@@ -368,7 +370,8 @@ _INTENT_PATTERNS: dict[str, list[tuple[int, list[str]]]] = {
               "quiero registrar un envio", "como envio un paquete",
               "quiero enviar algo", "quisiera enviar algo"]),
         (3, ["quiero registrar", "quiero enviar", "quiero mandar", "deseo enviar",
-              "necesito enviar", "voy a enviar", "hacer un registro", "registrar mi",
+              "necesito enviar", "necesito mandar", "deseo mandar", "voy a mandar",
+              "voy a enviar", "hacer un registro", "registrar mi",
               "registrar una encomienda", "quisiera enviar", "quisiera mandar",
               "me gustaria enviar", "me gustaria mandar", "como hago para enviar",
               "como puedo enviar", "quiero hacer un pre"]),
@@ -407,6 +410,8 @@ def detectar_intencion(mensaje: str, contexto: dict | None = None) -> str:
     texto = _normalize(mensaje)
     if re.search(r"\b(?:cotizar|cotizacion|cuanto cuesta|cuanto sale|cuanto cobran)\b", texto):
         return "recojo_externo" if "recojo externo" in texto else "cotizacion"
+    if re.search(r"\b(?:quiero|necesito|deseo|quisiera|voy a) (?:enviar|mandar) mi (?:paquete|encomienda)\b", texto):
+        return "pre_registro"
 
     scores: dict[str, int] = {}
     for intencion, grupos in _INTENT_PATTERNS.items():

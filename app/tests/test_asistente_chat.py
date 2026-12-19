@@ -44,6 +44,47 @@ def test_pre_registro_pide_aceptacion_antes_del_dni(db_session):
     assert "DNI del remitente" in resp.respuesta
 
 
+def test_preregistro_recuerda_destino_despues_del_aviso_y_los_dni(db_session, monkeypatch):
+    from app.modules.asistente import wizard
+
+    monkeypatch.setattr(wizard, "_consultar_persona", lambda db, dni: ("Persona Prueba", "912345678"))
+    resp = _chat(db_session, "que tal necesito enviar algo a angasmarca")
+    assert resp.accion_sugerida == "aceptar_aviso_privacidad"
+    assert resp.datos_extraidos["destino"] == "Angasmarca"
+    for mensaje in ("Acepto", "71000001", "71000002"):
+        resp = _chat(db_session, mensaje, {"datos_acumulados": resp.datos_extraidos})
+        assert resp.datos_extraidos["destino"] == "Angasmarca"
+    assert "contenido del paquete" in resp.respuesta
+    assert "sedes" not in resp.respuesta
+    resp = _chat(db_session, "ropa, 2 kg, 30x20x10, fragilidad baja", {"datos_acumulados": resp.datos_extraidos})
+    assert resp.accion_sugerida == "pendiente_confirmacion"
+    assert resp.datos_extraidos["descripcion"] == "ropa"
+    resp = _chat(db_session, "Mejor a Santa Cruz", {"datos_acumulados": resp.datos_extraidos})
+    assert resp.accion_sugerida == "pendiente_confirmacion"
+    assert resp.datos_extraidos["destino"] == "Santa Cruz"
+    assert resp.datos_extraidos["peso_kg"] == 2
+
+
+def test_ruta_y_paquete_sin_datos_personales_antes_del_aviso(db_session):
+    resp = _chat(db_session, "Necesito mandar mi paquete de libros a Trujillo desde Cachicadán, "
+                 "3 kg, mide 40×30×20, fragilidad baja. Mi DNI es 71000001")
+    datos = resp.datos_extraidos
+    assert (datos["origen"], datos["destino"]) == ("Cachicadan", "Trujillo")
+    assert datos["descripcion"] == "libros" and datos["peso_kg"] == 3
+    assert datos["alto_cm"] == 20 and datos["fragilidad"] == "BAJA"
+    assert "71000001" not in str(datos)
+    assert "DNI del remitente" in _chat(db_session, "Acepto", {"datos_acumulados": datos}).respuesta
+    assert not _chat(db_session, "Cancelar", {"datos_acumulados": datos}).datos_extraidos
+
+
+def test_rutas_ambiguas_y_origen_no_se_guardan_como_destino(db_session):
+    for ruta in ("desde Shorey", "a Shorey o Angasmarca", "de Trujillo a Trujillo"):
+        resp = _chat(db_session, f"Quiero enviar algo {ruta}")
+        assert not resp.datos_extraidos.get("destino")
+    resp = _chat(db_session, "Quiero enviar mi paquete a la sede de Santiago   de Chuco")
+    assert resp.datos_extraidos["destino"] == "Santiago de Chuco"
+
+
 def test_saludo_y_reclamos_sin_iniciar_un_envio(db_session):
     assert _chat(db_session, "¡Hola!").intencion_detectada == "saludo"
     assert _chat(db_session, "¿Cómo presento un reclamo?").intencion_detectada == "reclamos"
@@ -58,6 +99,9 @@ def test_cotizacion_con_ruta_peso_y_medidas_y_rechazo(db_session):
     resp = _chat(db_session, "ropa", {"datos_acumulados": datos})
     resp = _chat(db_session, "baja", {"datos_acumulados": resp.datos_extraidos})
     assert "S/ 26.10" in resp.respuesta
+    cambio = _chat(db_session, "Mejor a Angasmarca", {"datos_acumulados": resp.datos_extraidos})
+    assert cambio.datos_extraidos["destino"] == "Angasmarca"
+    assert "S/ 23.74" in cambio.respuesta
     rechazo = _chat(db_session, "No", {"datos_acumulados": resp.datos_extraidos})
     assert rechazo.accion_sugerida == "cotizacion_cancelada"
     assert not rechazo.datos_extraidos
