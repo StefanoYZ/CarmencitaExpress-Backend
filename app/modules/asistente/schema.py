@@ -190,6 +190,7 @@ class ChatResponse(BaseModel):
     intencion_detectada: str | None = None
     requiere_accion: bool = False
     accion_sugerida: str | None = None
+    campo_esperado: str | None = None
     datos_extraidos: dict[str, Any] | None = None
     log_id: int | None = None
 

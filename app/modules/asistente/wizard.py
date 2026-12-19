@@ -25,14 +25,14 @@ from app.modules.shipments.schema import (
 from app.modules.shipments.document_access import issue_access
 from app.modules.shipments import service as shipments_service
 from app.integrations import llm as asistente_llm_service
-from app.integrations.llm.nlp import extraer_ruta
+from app.integrations.llm.nlp import campo_paquete_pendiente, extraer_ruta
+from app.modules.shipments.constants import MAX_DIMENSION_CM, MAX_WEIGHT_KG
 
 logger = logging.getLogger(__name__)
 
 _norm_simple = text_utils.norm_simple
 _extract_dni = text_utils.extract_dni
 _contiene_numero = text_utils.contiene_numero
-_contiene_numero_no_dni = text_utils.contiene_numero_no_dni
 _es_solo_numero = text_utils.es_solo_numero
 
 
@@ -80,22 +80,7 @@ _PREGUNTAS_COTIZACION: dict[str, str] = {
 }
 
 
-def _siguiente_campo_cotizacion(datos: dict) -> str | None:
-    destino = datos.get("destino") or ""
-    if not (destino and asistente_llm_service._normalize(destino) in asistente_llm_service._DESTINOS_VALIDOS):
-        return "destino"
-    if not datos.get("descripcion"):
-        return "descripcion"
-    try:
-        if not (datos.get("peso_kg") and float(datos["peso_kg"]) > 0):
-            return "peso_kg"
-    except (TypeError, ValueError):
-        return "peso_kg"
-    if not (datos.get("largo_cm") and datos.get("ancho_cm") and datos.get("alto_cm")):
-        return "dimensiones"
-    if datos.get("fragilidad") not in ("BAJA", "MEDIA", "ALTA"):
-        return "fragilidad"
-    return None
+_siguiente_campo_cotizacion = campo_paquete_pendiente
 
 
 def _extraer_sedes(datos: dict, mensaje: str) -> None:
@@ -110,8 +95,11 @@ def _extraer_sedes(datos: dict, mensaje: str) -> None:
         datos["destino"] = destino
 
 
-_PESO = re.compile(r"(?<![\d.,-])\d+(?:[.,]\d+)?\s*(?:kg|kilos?|kilogramos?)\b", re.I)
-_MEDIDAS = re.compile(r"(?<![\d.,-])\d+(?:[.,]\d+)?(?:\s*[x×]\s*\d+(?:[.,]\d+)?){2}(?!\d)", re.I)
+_PESO = re.compile(r"(?<![\w.,×])(?:[-−]\s*)?\d+(?:[.,]\d+)?\s*(?:kg|kilos?|kilogramos?)\b", re.I)
+_MEDIDAS = re.compile(
+    r"(?<![\w.,×])(?:[-−]\s*)?\d+(?:[.,]\d+)?(?:\s*[x×]\s*(?:[-−]\s*)?\d+(?:[.,]\d+)?){2,}"
+    r"\s*(?:cm|mm|metros?|m|pulgadas?)?(?!\w)", re.I,
+)
 _CONTENIDO = re.compile(
     r"\b(?:ropa|documentos|zapatos|refrigeradora|cocina|televisor|licuadora|colch[oó]n|libros|juguetes|calzado)\b",
     re.I,
@@ -125,27 +113,51 @@ def _ruta(datos: dict) -> str:
     return f"De **{datos.get('origen', 'Trujillo')}** a **{datos['destino']}**.\n\n"
 
 
+def _aclaracion(campo: str, mensaje: str) -> str | None:
+    if campo == "descripcion":
+        return "¿Qué hay dentro del paquete? Escribe el contenido, por ejemplo **ropa de bebé** o **repuestos de auto**."
+    if campo == "peso_kg" and not _MEDIDAS.search(mensaje):
+        return f"Indica un solo peso en kilos, mayor que 0 y de hasta {MAX_WEIGHT_KG:g} kg. Por ejemplo, **2,5 kg**."
+    if campo == "dimensiones":
+        return f"Escribe tres medidas en centímetros, mayores que 0 y de hasta {MAX_DIMENSION_CM:g} cm cada una. Por ejemplo, **30 × 20 × 15 cm**."
+    if campo == "fragilidad":
+        return "Elige un solo nivel de fragilidad: **baja**, **media** o **alta**."
+    return None
+
+
 def _extract_cotizacion_fields(datos: dict, mensaje: str, *, force_expected: str | None = None) -> None:
     # En "5 kg, 30x20x10" el peso no es el largo.
     extraer = asistente_llm_service.extraer_campo_wizard
     if force_expected == "destino" or _CAMBIO_RUTA.search(_norm_simple(mensaje)):
         _extraer_sedes(datos, mensaje)
-    peso = _PESO.search(mensaje)
-    medidas = _MEDIDAS.search(mensaje)
-    if peso or (force_expected == "peso_kg" and not medidas and not re.search(r"-\s*\d", mensaje)):
-        valor = extraer("peso_kg", peso[0] if peso else mensaje)
+    pesos = _PESO.findall(mensaje)
+    medidas = _MEDIDAS.findall(mensaje)
+    sin_medidas = _MEDIDAS.sub(" ", mensaje)
+    ambiguo = re.search(r"\d\s*(?:o|a|y|-)\s*\d+(?:[.,]\d+)?\s*(?:kg|kilos?|kilogramos?)\b", sin_medidas, re.I)
+    if len(pesos) > 1 or ambiguo:
+        datos.pop("peso_kg", None)
+    elif pesos or (force_expected == "peso_kg" and not medidas):
+        valor = extraer("peso_kg", pesos[0] if pesos else mensaje)
         if valor is not None:
             datos["peso_kg"] = valor
-    if medidas or (force_expected == "dimensiones" and not peso):
-        datos.update(extraer("dimensiones", medidas[0] if medidas else mensaje) or {})
+        elif pesos:
+            datos.pop("peso_kg", None)
+    if medidas or (force_expected == "dimensiones" and not pesos):
+        dims = extraer("dimensiones", medidas[0] if medidas else mensaje)
+        if dims and len(medidas) <= 1:
+            datos.update(dims)
+        elif medidas:
+            _resetear_campo(datos, "dimensiones")
     fragilidad = re.search(r"\bfragilidad\s*:?\s*(alta|media|baja)\b", mensaje, re.I)
     if fragilidad or force_expected == "fragilidad":
-        valor = extraer("fragilidad", fragilidad[1] if fragilidad else mensaje)
+        valor = extraer("fragilidad", mensaje[fragilidad.start():] if fragilidad else mensaje)
         if valor:
             datos["fragilidad"] = valor
+        elif fragilidad:
+            datos.pop("fragilidad", None)
     # Antes del consentimiento solo conservamos categorías reconocidas, nunca el texto libre.
     contenidos = list(dict.fromkeys(m.lower() for m in _CONTENIDO.findall(mensaje)))
-    if force_expected == "descripcion" and not (peso or medidas or fragilidad or any(extraer_ruta(mensaje))):
+    if force_expected == "descripcion" and not (pesos or medidas or fragilidad or any(extraer_ruta(mensaje))):
         descripcion = extraer("descripcion", mensaje)
         if descripcion:
             datos["descripcion"] = descripcion
@@ -197,6 +209,10 @@ def _handle_cotizacion_wizard(request: ChatRequest) -> tuple[str, dict | None, b
     _extract_cotizacion_fields(datos, request.mensaje, force_expected=campo_esperado)
 
     siguiente = _siguiente_campo_cotizacion(datos)
+    if siguiente and siguiente == campo_esperado:
+        aclaracion = _aclaracion(siguiente, request.mensaje)
+        if aclaracion:
+            return aclaracion, datos, True, "iniciar_cotizacion"
     if siguiente == "destino" and extraer_ruta(request.mensaje)[1]:
         return (
             f"El origen y el destino deben ser distintos. El envío sale de **{datos.get('origen', 'Trujillo')}**. "
@@ -238,11 +254,11 @@ def _calcular_precio_estimado(datos: dict) -> tuple[float, float]:
     route_key = (_norm(datos.get("origen") or "Trujillo"), _norm(datos.get("destino") or ""))
     base_rate = ROUTE_BASE_RATES.get(route_key, DEFAULT_BASE_RATE)
 
-    peso = float(datos.get("peso_kg") or 1.0)
-    largo = float(datos.get("largo_cm") or 30.0)
-    ancho = float(datos.get("ancho_cm") or 30.0)
-    alto = float(datos.get("alto_cm") or 30.0)
-    frag = datos.get("fragilidad") or "BAJA"
+    peso = float(datos["peso_kg"])
+    largo = float(datos["largo_cm"])
+    ancho = float(datos["ancho_cm"])
+    alto = float(datos["alto_cm"])
+    frag = datos["fragilidad"]
 
     weight_cost = peso * 2.00
     volume_m3 = largo * ancho * alto / 1_000_000
@@ -260,6 +276,8 @@ def _generar_resumen_confirmacion(datos: dict) -> str:
     subtotal, total = _calcular_precio_estimado(datos)
 
     rem_dni = f" (DNI: {datos['remitente_dni']})" if datos.get("remitente_dni") else ""
+    if datos.get("_usar_ruc"):
+        rem_dni = f" (RUC: {datos['remitente_ruc']})"
     dest_dni = f" (DNI: {datos['destinatario_dni']})" if datos.get("destinatario_dni") else ""
     rem_tel = f" · Cel: {datos['remitente_telefono']}" if datos.get("remitente_telefono") else ""
     dest_tel = f" · Cel: {datos['destinatario_telefono']}" if datos.get("destinatario_telefono") else ""
@@ -364,7 +382,7 @@ def handle_recojo(
         return "No registraré la solicitud.", {}, "recojo_cancelado", None
     if not datos.get("empresa_transporte_origen"):
         agencia = next((a.title() for a in web_search.AGENCIAS_CONOCIDAS if a in texto), mensaje)
-        if not 2 <= len(agencia) <= 150:
+        if not 2 <= len(agencia) <= 150 or not any(c.isalpha() for c in agencia):
             return pedir("¿Qué empresa de transporte tiene tu paquete?")
         datos["empresa_transporte_origen"] = agencia
         sedes = None
@@ -399,17 +417,17 @@ def handle_recojo(
         datos["version_aviso_privacidad"] = PUBLIC_PRIVACY_NOTICE_VERSION
         return pedir("¿De qué ciudad salió la encomienda hacia Trujillo?")
     if not datos.get("ciudad_origen"):
-        if not 2 <= len(mensaje) <= 100:
-            return pedir("Indica la ciudad de origen.")
+        if not 2 <= len(mensaje) <= 100 or not any(c.isalpha() for c in mensaje) or texto == "trujillo":
+            return pedir("Indica la ciudad desde la que enviaron el paquete a Trujillo.")
         datos["ciudad_origen"] = mensaje
         return pedir("¿Cuál es el nombre completo de quien recibirá el paquete?")
     if not datos.get("nombre_destinatario_final"):
         if not asistente_llm_service._es_nombre_valido(mensaje) or len(mensaje) > 150:
             return pedir("Indica el nombre y apellido del destinatario.")
         datos["nombre_destinatario_final"] = mensaje
-        return pedir("Indica su celular de 9 dígitos o escribe **Omitir**.")
+        return pedir("Indica su celular de 9 dígitos o elige **Omitir**.")
     if "telefono_destinatario" not in datos:
-        if not _message_skips_phone(mensaje) and not re.fullmatch(r"9\d{8}", mensaje):
+        if not _message_skips_phone(mensaje) and not (re.fullmatch(r"9[0-9]{8}", mensaje) and len(set(mensaje)) > 1):
             return pedir("El celular debe empezar con 9 y tener 9 dígitos. También puedes escribir **Omitir**.")
         datos["telefono_destinatario"] = None if _message_skips_phone(mensaje) else mensaje
         return pedir(
@@ -447,16 +465,15 @@ def _cancelar_wizard() -> tuple[str, dict | None, bool, str | None, int | None]:
 
 def _detectar_campo_a_modificar(mensaje: str) -> str | None:
     msg = _norm_simple(mensaje)
-    for campo, palabras in _KEYWORDS_MODIFICAR.items():
-        if any(p in msg for p in palabras):
-            return campo
-    return None
+    # «Celular del destinatario» es más específico que «destinatario».
+    coincidencias = [(len(p), campo) for campo, palabras in _KEYWORDS_MODIFICAR.items() for p in palabras if p in msg]
+    return max(coincidencias)[1] if coincidencias else None
 
 
 def _resetear_campo(datos: dict, campo: str) -> None:
     mapa = {
-        "remitente": ["remitente_dni", "remitente_nombre", "remitente_telefono", "_pedir_remitente_tel", "_remitente_tel_omitido"],
-        "destinatario": ["destinatario_dni", "destinatario_nombre", "destinatario_telefono", "_pedir_destinatario_tel", "_destinatario_tel_omitido"],
+        "remitente": ["remitente_dni", "remitente_ruc", "_usar_ruc", "remitente_nombre", "remitente_telefono", "_pedir_remitente_tel", "_remitente_tel_omitido"],
+        "destinatario": ["destinatario_dni", "_sin_dni", "destinatario_nombre", "destinatario_telefono", "_pedir_destinatario_tel", "_destinatario_tel_omitido"],
         "destino": ["destino"],
         "descripcion": ["descripcion"],
         "peso": ["peso_kg"],
@@ -467,6 +484,10 @@ def _resetear_campo(datos: dict, campo: str) -> None:
     }
     for key in mapa.get(campo, []):
         datos.pop(key, None)
+    if campo in {"telefono_remitente", "telefono_destinatario"}:
+        quien = campo.removeprefix("telefono_")
+        datos.pop(f"_{quien}_tel_omitido", None)
+        datos[f"_pedir_{quien}_tel"] = True
 
 
 def _actualizar_flag_telefono(datos: dict, quien: str) -> None:
@@ -489,7 +510,7 @@ def _enriquecer_reniec(db: Session, datos: dict) -> tuple[str | None, str | None
     """
     nombre_rem_nuevo = None
     nombre_dest_nuevo = None
-    if datos.get("remitente_dni") and (
+    if datos.get("remitente_dni") and not datos.get("_pedir_remitente_tel") and not datos.get("_remitente_tel_omitido") and (
         not datos.get("remitente_nombre") or not datos.get("remitente_telefono")
     ):
         nombre, telefono = _consultar_persona(db, str(datos["remitente_dni"]))
@@ -498,7 +519,7 @@ def _enriquecer_reniec(db: Session, datos: dict) -> tuple[str | None, str | None
             nombre_rem_nuevo = nombre
         if telefono and not datos.get("remitente_telefono"):
             datos["remitente_telefono"] = telefono
-    if datos.get("destinatario_dni") and (
+    if datos.get("destinatario_dni") and not datos.get("_pedir_destinatario_tel") and not datos.get("_destinatario_tel_omitido") and (
         not datos.get("destinatario_nombre") or not datos.get("destinatario_telefono")
     ):
         nombre, telefono = _consultar_persona(db, str(datos["destinatario_dni"]))
@@ -514,6 +535,25 @@ def _enriquecer_reniec(db: Session, datos: dict) -> tuple[str | None, str | None
     return nombre_rem_nuevo, nombre_dest_nuevo
 
 
+def _celular_compartido(datos: dict) -> bool:
+    return bool(
+        datos.get("remitente_telefono")
+        and datos["remitente_telefono"] == datos.get("destinatario_telefono")
+        and (not datos.get("remitente_dni") or datos.get("remitente_dni") != datos.get("destinatario_dni"))
+    )
+
+
+def _pedir_otro_celular(datos: dict):
+    datos.pop("destinatario_telefono", None)
+    datos.pop("_confirmado", None)
+    datos["_pedir_destinatario_tel"] = True
+    return (
+        "Ese celular ya figura como contacto del remitente. "
+        "Escribe otro celular para el destinatario o elige **Omitir** si no lo tienes.",
+        datos, True, "iniciar_preregistro", None,
+    )
+
+
 def _manejar_respuesta_confirmacion(
     db: Session, datos: dict, mensaje: str, session_id: str
 ) -> tuple[str, dict | None, bool, str | None, int | None]:
@@ -522,6 +562,12 @@ def _manejar_respuesta_confirmacion(
     es_negativo = any(re.search(rf"\b{re.escape(n)}\b", msg) for n in _NEGATIVOS)
 
     if es_afirmativo and not es_negativo:
+        if _celular_compartido(datos):
+            return _pedir_otro_celular(datos)
+        pendiente = asistente_llm_service.siguiente_campo_pendiente(datos)
+        if pendiente:
+            datos.pop("_confirmado", None)
+            return asistente_llm_service._PREGUNTAS_CAMPO[pendiente], datos, True, "iniciar_preregistro", None
         datos.pop("_confirmado", None)
         resultado = _crear_preregistro_desde_chat(db, datos, session_id)
         if resultado:
@@ -537,6 +583,7 @@ def _manejar_respuesta_confirmacion(
                 f"para pagar en la sede de {datos.get('origen', 'Trujillo')}."
             )
             return respuesta, datos, True, "elegir_metodo_pago", resultado.id
+        datos["_confirmado"] = False
         return (
             "No pude registrar tu envío. Inténtalo de nuevo o consulta con la agencia.",
             datos or None, False, None, None,
@@ -686,30 +733,36 @@ def _handle_preregistro_wizard(
     retomar = texto.strip(" .¡!¿?") in {"continuar", "sigamos", "retomar", "continuemos"}
     campo_esperado = None if cambio_ruta or retomar else asistente_llm_service.siguiente_campo_pendiente(datos)
 
-    if campo_esperado in ("remitente_dni", "destinatario_dni"):
+    if campo_esperado == "remitente_dni" and texto in {"usar ruc", "ruc"}:
+        datos["_usar_ruc"] = True
+    elif campo_esperado in {"remitente_ruc", "razon_social"} and texto == "usar dni":
+        _resetear_campo(datos, "remitente")
+    elif campo_esperado == "remitente_ruc":
+        ruc = asistente_llm_service.extraer_campo_wizard(campo_esperado, request.mensaje)
+        if ruc:
+            datos["remitente_ruc"] = ruc
+    elif campo_esperado == "razon_social":
+        nombre = " ".join(request.mensaje.split())
+        if 2 <= len(nombre) <= 150 and any(c.isalpha() for c in nombre):
+            datos["remitente_nombre"] = nombre
+    elif campo_esperado == "destinatario_dni" and texto == "usar nombre":
+        datos["_sin_dni"] = True
+    elif campo_esperado == "nombre_sin_dni":
+        if texto == "usar dni":
+            datos.pop("_sin_dni", None)
+        else:
+            nombre = asistente_llm_service.extraer_campo_wizard("destinatario_nombre", request.mensaje)
+            if nombre:
+                datos["destinatario_nombre"] = nombre
+    elif campo_esperado in ("remitente_dni", "destinatario_dni"):
+        if len(re.findall(r"\b[0-9]{8}\b", request.mensaje)) > 1:
+            return (
+                "Veo varios DNI. " + asistente_llm_service._PREGUNTAS_CAMPO[campo_esperado],
+                datos, True, "iniciar_preregistro", None,
+            )
         dni = asistente_llm_service.extraer_campo_wizard(campo_esperado, request.mensaje)
-        nombre_dest = (
-            asistente_llm_service.extraer_campo_wizard("destinatario_nombre", request.mensaje)
-            if campo_esperado == "destinatario_dni" and not dni
-            else None
-        )
         if dni:
             datos[campo_esperado] = dni
-        elif nombre_dest:
-            # Para el destinatario el DNI es opcional: se acepta el nombre directamente.
-            datos["destinatario_nombre"] = nombre_dest
-        elif _contiene_numero_no_dni(request.mensaje):
-            # El cliente escribió un número que NO es un DNI válido de 8 dígitos.
-            quien = "remitente" if campo_esperado == "remitente_dni" else "destinatario"
-            extra = (
-                "" if campo_esperado == "remitente_dni"
-                else " Si no lo tienes, escribe directamente su **nombre completo**."
-            )
-            return (
-                f"El **DNI del {quien}** debe tener exactamente **8 dígitos** (solo números). "
-                f"Vuelve a ingresarlo.{extra}",
-                datos or None, True, "iniciar_preregistro", None,
-            )
     elif campo_esperado in ("remitente_telefono", "destinatario_telefono"):
         quien = "remitente" if campo_esperado == "remitente_telefono" else "destinatario"
         if _message_skips_phone(request.mensaje):
@@ -724,7 +777,7 @@ def _handle_preregistro_wizard(
             elif _contiene_numero(request.mensaje):
                 return (
                     f"El **número de celular del {quien}** debe tener **9 dígitos** y empezar con **9** "
-                    "(por ejemplo, 987654321). Corrige el número o escribe *no tengo* para continuar.",
+                    "(por ejemplo, 987654321). Corrige el número o elige **Omitir**.",
                     datos or None, True, "iniciar_preregistro", None,
                 )
     elif campo_esperado == "destino":
@@ -742,30 +795,18 @@ def _handle_preregistro_wizard(
             )
     elif campo_esperado in {"descripcion", "peso_kg", "dimensiones", "fragilidad"}:
         _extract_cotizacion_fields(datos, request.mensaje, force_expected=campo_esperado)
-        if (campo_esperado == "peso_kg" and not datos.get("peso_kg")
-                and _contiene_numero(request.mensaje) and not _MEDIDAS.search(request.mensaje)):
-            return (
-                "El **peso** debe ser un número mayor a 0 en kilogramos (ej: 2.5). "
-                "Vuelve a ingresarlo.",
-                datos or None, True, "iniciar_preregistro", None,
-            )
-        if campo_esperado == "dimensiones" and not datos.get("largo_cm") and _contiene_numero(request.mensaje):
-            return (
-                "Necesito las **3 dimensiones**: largo × ancho × alto en cm (ej: 30x20x15). "
-                "Vuelve a ingresarlas.",
-                datos or None, True, "iniciar_preregistro", None,
-            )
-        if campo_esperado == "fragilidad" and not datos.get("fragilidad"):
-            return (
-                "No reconocí el nivel de fragilidad. Responde **BAJA**, **MEDIA** o **ALTA**.",
-                datos or None, True, "iniciar_preregistro", None,
-            )
+        if campo_paquete_pendiente(datos) == campo_esperado:
+            aclaracion = _aclaracion(campo_esperado, request.mensaje)
+            if aclaracion:
+                return aclaracion, datos, True, "iniciar_preregistro", None
     elif campo_esperado:
         valor = asistente_llm_service.extraer_campo_wizard(campo_esperado, request.mensaje)
         if valor is not None:
             datos[campo_esperado] = valor
 
     nombre_rem_nuevo, nombre_dest_nuevo = _enriquecer_reniec(db, datos)
+    if _celular_compartido(datos):
+        return _pedir_otro_celular(datos)
     siguiente = asistente_llm_service.siguiente_campo_pendiente(datos)
 
     # --- Todos los campos completos → mostrar resumen y pedir confirmación ---
@@ -801,17 +842,13 @@ def _handle_preregistro_wizard(
 
 def _crear_preregistro_desde_chat(db: Session, datos: dict, session_id: str):
     """Crea el pre-registro en BD a partir de los datos del wizard."""
+    if asistente_llm_service.siguiente_campo_pendiente(datos) or _celular_compartido(datos):
+        return None
     try:
-        def _f(v) -> float:
-            return float(str(v).replace(",", ".")) if v else 0.0
-
-        fragilidad = (datos.get("fragilidad") or "BAJA").strip().upper()
-        if fragilidad not in ("BAJA", "MEDIA", "ALTA"):
-            fragilidad = "BAJA"
-
-        largo_cm = _f(datos.get("largo_cm")) or 30.0
-        ancho_cm = _f(datos.get("ancho_cm")) or 30.0
-        alto_cm = _f(datos.get("alto_cm")) or 30.0
+        fragilidad = datos["fragilidad"]
+        largo_cm = float(datos["largo_cm"])
+        ancho_cm = float(datos["ancho_cm"])
+        alto_cm = float(datos["alto_cm"])
         # Elegir una base segura automáticamente: deja la dimensión más grande en
         # vertical, lo que cumple la validación incluso para paquetes que deben ir
         # parados (cocina, refrigeradora, frágiles, etc.). La secretaría puede
@@ -825,8 +862,8 @@ def _crear_preregistro_desde_chat(db: Session, datos: dict, session_id: str):
             orientacion_base = "ANCHO_ALTO"
 
         payload = ShipmentPreRegistrationCreate.model_validate({
-            "remitente_tipo_documento": "DNI",
-            "remitente_numero_documento": str(datos.get("remitente_dni") or "").strip(),
+            "remitente_tipo_documento": "RUC" if datos.get("_usar_ruc") else "DNI",
+            "remitente_numero_documento": datos["remitente_ruc"] if datos.get("_usar_ruc") else datos["remitente_dni"],
             "remitente_nombre": str(datos.get("remitente_nombre") or "").strip(),
             "remitente_telefono": str(datos.get("remitente_telefono") or "").strip() or None,
             "destinatario_nombre": str(datos.get("destinatario_nombre") or "").strip(),
@@ -837,7 +874,7 @@ def _crear_preregistro_desde_chat(db: Session, datos: dict, session_id: str):
             "destino": str(datos.get("destino") or "").strip(),
             "descripcion": str(datos.get("descripcion") or "").strip(),
             "tipo_contenido": None,
-            "peso_kg": _f(datos.get("peso_kg")) or 1.0,
+            "peso_kg": float(datos["peso_kg"]),
             "largo_cm": largo_cm,
             "ancho_cm": ancho_cm,
             "alto_cm": alto_cm,

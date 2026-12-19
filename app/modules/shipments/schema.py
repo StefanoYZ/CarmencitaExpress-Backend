@@ -131,7 +131,7 @@ class ShipmentPayloadBase(BaseModel):
     def validate_phone(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        if not value.isdigit():
+        if not re.fullmatch(r"[0-9]+", value):
             raise ValueError("Ingresa solo números en el celular.")
         if len(value) != 9:
             raise ValueError("El celular debe tener 9 dígitos.")
@@ -442,7 +442,7 @@ class DeliveryRequest(BaseModel):
         document = value.strip() if value else ""
         if not document:
             raise ValueError("Ingresa el DNI de quien recibe la encomienda.")
-        if not document.isdigit():
+        if not re.fullmatch(r"[0-9]+", document):
             raise ValueError("Ingresa solo números en el DNI de quien recibe la encomienda.")
         if len(document) != 8:
             raise ValueError("El DNI de quien recibe la encomienda debe tener 8 dígitos.")
@@ -473,9 +473,11 @@ class DeliveryResponse(BaseModel):
 def _validate_document_number(document_type: str | None, document_number: str | None, field_name: str) -> None:
     document_type = (document_type or "").strip().upper()
     document_number = (document_number or "").strip()
+    if document_type == "RUC" and not re.fullmatch(r"[0-9]{11}", document_number):
+        raise ValueError(f"El RUC del {field_name} debe tener 11 dígitos.")
     if document_type != "DNI":
         return
-    if not document_number.isdigit():
+    if not re.fullmatch(r"[0-9]+", document_number):
         raise ValueError(f"Ingresa solo números en el DNI del {field_name}.")
     if len(document_number) != 8:
         raise ValueError(f"El DNI del {field_name} debe tener 8 dígitos.")

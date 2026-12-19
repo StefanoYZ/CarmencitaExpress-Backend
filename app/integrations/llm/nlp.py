@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
+from app.integrations.llm.coherence_rules import _descripcion_sin_sentido
 from app.modules.shipments.constants import MAX_DIMENSION_CM, MAX_WEIGHT_KG
 
 logger = logging.getLogger(__name__)
@@ -38,18 +39,21 @@ _DESTINO_DISPLAY = {
 }
 
 _INTRO_PREREGISTRO = (
-    "Para pre-registrar tu envío, escribe los 8 dígitos del **DNI del remitente**."
+    "Para pre-registrar tu envío, escribe los 8 dígitos del **DNI del remitente** o elige **Usar RUC**."
 )
 
 _PREGUNTAS_CAMPO: dict[str, str] = {
     "remitente_dni": "Escribe los 8 dígitos del **DNI del remitente**.",
+    "remitente_ruc": "Escribe los 11 dígitos del **RUC del remitente**.",
+    "razon_social": "Escribe el nombre o la **razón social** que figura en el RUC.",
+    "nombre_sin_dni": "Escribe el **nombre y apellido del destinatario**.",
     "remitente_nombre": (
         "No encontré ese DNI en nuestros registros. "
         "¿Cuál es el **nombre completo del remitente**?"
     ),
     "destinatario_dni": (
         "Escribe los 8 dígitos del **DNI del destinatario**. "
-        "Si no lo tienes, escribe su nombre completo."
+        "Si no lo tienes, elige **Usar nombre**."
     ),
     "destinatario_nombre": (
         "No encontré ese DNI en nuestros registros. "
@@ -61,7 +65,7 @@ _PREGUNTAS_CAMPO: dict[str, str] = {
     ),
     "destinatario_telefono": (
         "¿Cuál es el **número de celular del destinatario**? (9 dígitos, empieza con 9)\n"
-        "Si no lo tienes, escribe *no tengo* para continuar."
+        "Si no lo tienes, elige **Omitir**."
     ),
     "destino": "¿A qué **destino** quieres enviar el paquete? Por ejemplo, Angasmarca.",
     "descripcion": "Describe el **contenido del paquete**. Por ejemplo: dos pares de zapatos.",
@@ -77,9 +81,51 @@ _PREGUNTAS_CAMPO: dict[str, str] = {
     ),
 }
 
+def descripcion_valida(texto: str) -> bool:
+    if not isinstance(texto, str) or not 3 <= len(texto.strip()) <= 200:
+        return False
+    normal = _normalize(texto).strip(" .¡!¿?")
+    if normal in _DESTINOS_VALIDOS or normal in {
+        "acepto", "confirmar", "confirmo", "continuar", "no se", "no tengo",
+        "nada", "algo", "cosas", "varios", "una caja", "un paquete", "paquete",
+        "baja", "media", "alta", "no aplica", "omitir", "gracias", "listo",
+    }:
+        return False
+    return not _descripcion_sin_sentido(texto) and not re.search(r"\b\d{8,9}\b", texto)
+
+
+def _en_rango(valor: Any, limite: float) -> bool:
+    try:
+        return not isinstance(valor, bool) and 0 < float(valor) <= limite
+    except (ValueError, TypeError, OverflowError):
+        return False
+
+
+def campo_paquete_pendiente(datos: dict) -> str | None:
+    origen = _normalize(datos.get("origen") or "Trujillo")
+    destino = _normalize(datos.get("destino") or "")
+    if destino not in _DESTINOS_VALIDOS or destino == origen:
+        return "destino"
+    if not descripcion_valida(datos.get("descripcion")):
+        return "descripcion"
+    if not _en_rango(datos.get("peso_kg"), MAX_WEIGHT_KG):
+        return "peso_kg"
+    medidas = [datos.get(key) for key in ("largo_cm", "ancho_cm", "alto_cm")]
+    if not all(_en_rango(m, MAX_DIMENSION_CM) for m in medidas):
+        return "dimensiones"
+    if datos.get("fragilidad") not in ("BAJA", "MEDIA", "ALTA"):
+        return "fragilidad"
+    return None
+
+
 def siguiente_campo_pendiente(datos: dict) -> str | None:
     """Devuelve el nombre del próximo campo que falta en el wizard. None si todo está completo."""
-    if not datos.get("remitente_dni"):
+    if datos.get("_usar_ruc"):
+        if not re.fullmatch(r"[0-9]{11}", str(datos.get("remitente_ruc") or "")):
+            return "remitente_ruc"
+        if not datos.get("remitente_nombre"):
+            return "razon_social"
+    elif not re.fullmatch(r"[0-9]{8}", str(datos.get("remitente_dni") or "")):
         return "remitente_dni"
     if not datos.get("remitente_nombre"):
         return "remitente_nombre"
@@ -89,7 +135,11 @@ def siguiente_campo_pendiente(datos: dict) -> str | None:
     # Destinatario: DNI es opcional; nombre es obligatorio.
     # Si no hay DNI ni nombre, preguntamos DNI (con nota de que es opcional).
     # Si hay DNI pero no nombre (RENIEC falló), preguntamos nombre.
+    if datos.get("destinatario_dni") and not re.fullmatch(r"[0-9]{8}", str(datos["destinatario_dni"])):
+        return "destinatario_dni"
     if not datos.get("destinatario_nombre"):
+        if datos.get("_sin_dni"):
+            return "nombre_sin_dni"
         if datos.get("destinatario_dni") and not datos.get("destinatario_nombre"):
             return "destinatario_nombre"
         if not datos.get("destinatario_dni"):
@@ -97,21 +147,7 @@ def siguiente_campo_pendiente(datos: dict) -> str | None:
     # Celular del destinatario: solo si no lo tenemos registrado.
     if datos.get("_pedir_destinatario_tel") and not datos.get("destinatario_telefono"):
         return "destinatario_telefono"
-    destino = datos.get("destino") or ""
-    if not (destino and _normalize(destino) in _DESTINOS_VALIDOS):
-        return "destino"
-    if not datos.get("descripcion"):
-        return "descripcion"
-    try:
-        if not (datos.get("peso_kg") and float(datos["peso_kg"]) > 0):
-            return "peso_kg"
-    except (TypeError, ValueError):
-        return "peso_kg"
-    if not (datos.get("largo_cm") and datos.get("ancho_cm") and datos.get("alto_cm")):
-        return "dimensiones"
-    if datos.get("fragilidad") not in ("BAJA", "MEDIA", "ALTA"):
-        return "fragilidad"
-    return None
+    return campo_paquete_pendiente(datos)
 
 _NOMBRE_PALABRA = re.compile(r"^[a-záéíóúüñA-ZÁÉÍÓÚÜÑ'\-]+$")
 
@@ -131,7 +167,9 @@ def _es_nombre_valido(texto: str) -> bool:
         return False
     if not all(_NOMBRE_PALABRA.match(w) for w in palabras):
         return False
-    if _normalize(t) in _DESTINOS_VALIDOS:
+    if _normalize(t) in _DESTINOS_VALIDOS or (any(len(w) >= 3 for w in palabras) and _descripcion_sin_sentido(t)):
+        return False
+    if re.search(r"\b(?:no tengo|no se|no lo se|no recuerdo|sin dni|omitir|quiero|enviar|no aplica|no tiene|no cuento|me equivoque)\b", _normalize(t)):
         return False
     return True
 
@@ -147,7 +185,9 @@ _DESTINO = re.compile(
 def extraer_ruta(mensaje: str) -> tuple[str | None, str | None]:
     texto = " ".join(_normalize(mensaje).split())
     sedes = set(re.findall(rf"\b({_SEDE})\b", texto))
-    if re.search(rf"\b(?:o|u)\s+(?:a )?(?:{_SEDE})\b", texto) and len(sedes) > 1:
+    if len(sedes) > 2 or (len(sedes) > 1 and re.search(rf"\b(?:o|u|y)\s+(?:a )?(?:{_SEDE})\b", texto)):
+        return None, None
+    if len(set(_DESTINO.findall(texto))) > 1:
         return None, None
     ruta = _RUTA.search(texto)
     if ruta:
@@ -170,21 +210,21 @@ def extraer_campo_wizard(campo: str, mensaje: str) -> Any:
     """
     msg_norm = _normalize(mensaje)
 
-    if campo in ("remitente_dni", "destinatario_dni"):
-        matches = re.findall(r"\b(\d{8})\b", mensaje)
-        return matches[0] if matches else None
+    if campo in ("remitente_dni", "destinatario_dni", "remitente_ruc"):
+        patron = r"[0-9]{11}" if campo == "remitente_ruc" else r"[0-9]{8}"
+        return mensaje.strip() if re.fullmatch(patron, mensaje.strip()) else None
 
     if campo in ("remitente_telefono", "destinatario_telefono"):
         # Celular peruano: 9 dígitos, empieza con 9, no todos iguales.
-        for m in re.findall(r"\b(\d{9})\b", mensaje):
-            if m.startswith("9") and len(set(m)) > 1:
-                return m
+        telefono = mensaje.strip()
+        if re.fullmatch(r"9[0-9]{8}", telefono) and len(set(telefono)) > 1:
+            return telefono
         return None
 
     if campo in ("remitente_nombre", "destinatario_nombre"):
         # Si el mensaje es puramente numérico (ej. un intento de DNI mal escrito),
         # NO es un nombre. Evita que el LLM devuelva basura como nombre.
-        if re.fullmatch(r"[\d\s.,-]+", mensaje.strip()):
+        if re.fullmatch(r"[\d\s.,-]+", mensaje.strip()) or re.search(r"\b(?:no tengo|sin dni|no se|no recuerdo|omitir)\b", msg_norm):
             return None
         # Intenta con LLM; si no disponible o devuelve null/algo que no parece nombre, usa heurística.
         if _llm_enabled():
@@ -213,6 +253,8 @@ def extraer_campo_wizard(campo: str, mensaje: str) -> Any:
         return None
 
     if campo == "descripcion":
+        if not descripcion_valida(mensaje):
+            return None
         # Intenta con LLM; si no disponible o devuelve null, usa heurística
         if _llm_enabled():
             prompt = (
@@ -223,7 +265,7 @@ def extraer_campo_wizard(campo: str, mensaje: str) -> Any:
             )
             try:
                 raw = _call_llm(prompt).strip()
-                if raw.lower() not in ("null", "none", "", "no"):
+                if raw.lower() not in ("null", "none", "", "no") and descripcion_valida(raw):
                     return raw
             except Exception:
                 pass
@@ -239,7 +281,7 @@ def extraer_campo_wizard(campo: str, mensaje: str) -> Any:
             and not re.match(r"^\d+\s*[xX×]\s*\d+", msg_clean)
             and msg_clean.upper() not in ("BAJA", "MEDIA", "ALTA")
             and _normalize(msg_clean) not in _DESTINOS_VALIDOS
-            and 2 < len(msg_clean) < 200
+            and descripcion_valida(msg_clean)
         ):
             return msg_clean
         return None
@@ -248,39 +290,30 @@ def extraer_campo_wizard(campo: str, mensaje: str) -> Any:
         return extraer_ruta(mensaje)[1]
 
     if campo == "peso_kg":
-        if re.search(r"-\s*\d", mensaje):
-            return None
-        nums = re.findall(r"\b(\d+(?:[.,]\d+)?)\s*(?:kg|kilo|kilogramo)?\b", mensaje, re.IGNORECASE)
-        for n in nums:
-            try:
-                v = float(n.replace(",", "."))
-                if 0 < v <= MAX_WEIGHT_KG:
-                    return v
-            except ValueError:
-                pass
+        match = re.fullmatch(r"(?:pesa\s+|peso\s*:?\s*)?(\d+(?:[.,]\d+)?)\s*(?:kg|kilos?|kilogramos?)?\.?", msg_norm.strip())
+        if match:
+            valor = float(match[1].replace(",", "."))
+            if _en_rango(valor, MAX_WEIGHT_KG):
+                return valor
         return None
 
     if campo == "dimensiones":
-        if re.search(r"-\s*\d", mensaje):
-            return None
-        # \b no funciona entre dígitos y 'x' — buscar cualquier secuencia numérica
-        nums = re.findall(r"(\d+(?:[.,]\d+)?)", mensaje)
-        if len(nums) >= 3:
-            try:
-                dims = [float(n.replace(",", ".")) for n in nums[:3]]
-                if all(0 < d <= MAX_DIMENSION_CM for d in dims):
-                    return {"largo_cm": dims[0], "ancho_cm": dims[1], "alto_cm": dims[2]}
-            except ValueError:
-                pass
+        numero = r"(\d+(?:[.,]\d+)?)"
+        separador = r"(?:\s*[x×]\s*|\s+)"
+        match = re.fullmatch(rf"{numero}{separador}{numero}{separador}{numero}\s*(?:cm)?\.?", msg_norm.strip())
+        if match:
+            dims = [float(n.replace(",", ".")) for n in match.groups()]
+            if all(_en_rango(d, MAX_DIMENSION_CM) for d in dims):
+                return dict(zip(("largo_cm", "ancho_cm", "alto_cm"), dims))
         return None
 
     if campo == "fragilidad":
-        msg_up = mensaje.upper()
-        if "ALTA" in msg_up:
-            return "ALTA"
-        if "MEDIA" in msg_up:
-            return "MEDIA"
-        if "BAJA" in msg_up:
+        niveles = set(re.findall(r"\b(?:alta|media|baja)\b", msg_norm))
+        if len(niveles) > 1 or re.search(r"\bno (?:es )?(?:alta|media|baja)\b", msg_norm):
+            return None
+        if niveles:
+            return niveles.pop().upper()
+        if msg_norm.strip(" .") in {"no es fragil", "no fragil", "resistente"}:
             return "BAJA"
         if any(w in msg_norm for w in ["vidrio", "ceramica", "pantalla", "fragil", "delicado", "cristal"]):
             return "ALTA"

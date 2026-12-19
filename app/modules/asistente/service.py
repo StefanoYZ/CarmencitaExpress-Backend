@@ -153,12 +153,20 @@ def process_chat(db: Session, request: ChatRequest) -> ChatResponse:
         ayudo_corregir_prevenir_error=False,
     )
 
+    campo_esperado = None
+    if accion_sugerida == "iniciar_preregistro" and datos_extraidos:
+        campo_esperado = asistente_llm_service.siguiente_campo_pendiente(datos_extraidos)
+    elif (accion_sugerida == "continuar_recojo" and datos_extraidos
+          and datos_extraidos.get("nombre_destinatario_final") and "telefono_destinatario" not in datos_extraidos):
+        campo_esperado = "destinatario_telefono"
+
     return ChatResponse(
         session_id=session_id,
         respuesta=respuesta,
         intencion_detectada=intencion,
         requiere_accion=requiere_accion,
         accion_sugerida=accion_sugerida,
+        campo_esperado=campo_esperado,
         datos_extraidos=datos_extraidos,
         log_id=log.id,
     )
